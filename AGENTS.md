@@ -13,6 +13,8 @@ Run from the repository root once the Go module and Docker setup are in place:
 - Static analysis: `go vet ./...` and `go vet -tags=e2e ./...`
 - Format code: `gofmt -w .`
 - Run locally via Docker Compose: `docker compose up -d --build`
+- Run web UI via Docker Compose opt-in profile: `docker compose --profile web up -d --build`
+- Run isolated web UI checks (`typecheck`, `test`, `build`): `cd web && npm run typecheck && npm test && npm run build`
 
 ## Architecture & Boundaries
 
@@ -37,7 +39,7 @@ Follow the [Google Go Style Guide](https://google.github.io/styleguide/go/) (`/g
 
 ## Testing Instructions
 
-- **Go-native tests only:** Write all test logic, fixture generation, and assertions in Go (`*_test.go`), using build tags (such as `//go:build e2e`) when external infrastructure like Docker is required. Keep shell scripts thin and restricted to container/process orchestration or CI wiring—never embed Python or other scripting languages in shell scripts or workflows for test fixtures, HTTP checks, or assertions.
+- **Go-native tests only:** Write all test logic, fixture generation, and assertions in Go (`*_test.go`), using build tags (such as `//go:build e2e`) when external infrastructure like Docker is required. Keep shell scripts thin and restricted to container/process orchestration or CI wiring—never embed Python or other scripting languages in shell scripts or workflows for test fixtures, HTTP checks, or assertions. Note that while Go backend and Docker E2E tests remain strictly Go-native, the isolated `web/` workspace uses Vitest and `vue-tsc`.
 - Add or update unit and integration tests for all behavioral changes whenever possible.
 - Run `go test -race ./...`, `go vet ./...`, and `go vet -tags=e2e ./...` before committing or opening a PR; fix all failures before requesting review.
 - For HTTP/streaming changes, verify both XML (default) and JSON (`f=json`) responses as well as HTTP byte-range (`206`, `416`, `HEAD`) behavior where applicable.

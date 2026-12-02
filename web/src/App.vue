@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import ApiInspectorDrawer from './components/ApiInspectorDrawer.vue';
 import AudioDeck from './components/AudioDeck.vue';
 import AuthBay, { type ServerProbeResult } from './components/AuthBay.vue';
 import HeadunitChassis, {
@@ -225,12 +226,7 @@ function handleInspectSong(songId: string): void {
       </template>
 
       <template #inspector>
-        <div class="vfd-actions">
-          <span class="vfd-label">API Inspector</span>
-          <span class="din-badge din-badge--amber">
-            {{ telemetryCount }} {{ telemetryCount === 1 ? 'call' : 'calls' }}
-          </span>
-        </div>
+        <ApiInspectorDrawer :connection="connection" />
       </template>
     </HeadunitChassis>
   </div>
