@@ -16,6 +16,7 @@ import SearchPanel, {
 } from './components/SearchPanel.vue';
 import SongDetailModal from './components/SongDetailModal.vue';
 import StatusVfd from './components/StatusVfd.vue';
+import VisualizerPanel from './components/VisualizerPanel.vue';
 import {
   useConnection,
   type ConnectionStore,
@@ -26,10 +27,12 @@ import {
   usePlayer,
   type PlayerStore,
 } from './state/player';
+import type { VisualizerRegistry } from './visualizers/types';
 
 interface Props {
   connection?: ConnectionStore;
   player?: PlayerStore;
+  visualizerRegistry?: VisualizerRegistry;
 }
 
 const props = defineProps<Props>();
@@ -48,9 +51,14 @@ const probedResult = ref<ServerProbeResult | null>(null);
 const telemetryCount = ref<number>(connection.telemetry.getEntries().length);
 const libraryTarget = ref<LibraryNavigationTarget | null>(null);
 const inspectedSongId = ref<string | null>(null);
+const audioElement = ref<HTMLAudioElement | null>(null);
 
 const connectionDialogEl = ref<HTMLElement | null>(null);
 const connectionTriggerEl = ref<HTMLButtonElement | null>(null);
+
+function onAudioElement(element: HTMLAudioElement | null): void {
+  audioElement.value = element;
+}
 
 const probedExtensions = computed(() => {
   if (
@@ -199,6 +207,15 @@ function handleInspectSong(songId: string): void {
         />
       </template>
 
+      <template #visualizer>
+        <VisualizerPanel
+          :connection="connection"
+          :player="player"
+          :audio-element="audioElement"
+          :registry="props.visualizerRegistry"
+        />
+      </template>
+
       <LibraryBrowser
         v-if="activeMode === 'library'"
         :connection="connection"
@@ -222,7 +239,11 @@ function handleInspectSong(songId: string): void {
       />
 
       <template #deck>
-        <AudioDeck :connection="connection" :player="player" />
+        <AudioDeck
+          :connection="connection"
+          :player="player"
+          @audio-element="onAudioElement"
+        />
       </template>
 
       <template #inspector>

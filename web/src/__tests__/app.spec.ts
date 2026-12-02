@@ -5,6 +5,7 @@ import {
   CONNECTION_STORAGE_KEY,
   createConnectionStore,
 } from '../state/connection';
+import { createPlayerStore } from '../state/player';
 import {
   createFakeFetch,
   createMemoryStorage,
@@ -22,8 +23,16 @@ import {
   makeUser,
   type RecordedRequest,
 } from '../test/fixtures';
+import {
+  createFakeAudioContextCtor,
+  createFakeCanvasContext,
+  createFakeVisualizerPlugin,
+  createManualRafController,
+} from '../test/visualizerFixtures';
+import { createVisualizerRegistry } from '../visualizers/registry';
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -912,6 +921,211 @@ describe('App', () => {
       expect(drawer.find('#prober-endpoint').exists()).toBe(true);
     } finally {
       wrapper.unmount();
+    }
+  });
+
+  it('renders the audio visualizer bay directly after StatusVfd and before .din-mode-bar', () => {
+    const fake = createFakeFetch();
+    const connection = createConnectionStore({
+      storage: createMemoryStorage(),
+      fetch: fake.fetch,
+    });
+
+    const wrapper = mount(App, {
+      props: { connection },
+    });
+
+    try {
+      const chassis = wrapper.get('.din-chassis');
+      const children = Array.from(chassis.element.children);
+      const statusVfd = wrapper.get('section[aria-label="Server and scan status"]');
+      const visualizer = wrapper.get('section[aria-label="Audio visualizer"]');
+      const visualizerBay = visualizer.element.parentElement;
+      const modeBar = wrapper.get('.din-mode-bar');
+
+      expect(visualizerBay).not.toBeNull();
+      expect(visualizerBay!.classList.contains('din-visualizer-bay')).toBe(true);
+
+      const statusIndex = children.indexOf(statusVfd.element);
+      const visualizerBayIndex = children.indexOf(visualizerBay!);
+      const modeBarIndex = children.indexOf(modeBar.element);
+
+      expect(statusIndex).toBeGreaterThanOrEqual(0);
+      expect(visualizerBayIndex).toBe(statusIndex + 1);
+      expect(modeBarIndex).toBe(visualizerBayIndex + 1);
+
+      const options = visualizer
+        .get('select[aria-label="Visualizer mode"]')
+        .findAll('option')
+        .map((opt) => opt.attributes('value'));
+      expect(options).toEqual(['spectrum-bars', 'oscilloscope', 'mirror-bars']);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('accepts an optional custom visualizerRegistry prop, switches plugins cleanly, and triggers zero extra HTTP calls', async () => {
+    const storage = createMemoryStorage({
+      [CONNECTION_STORAGE_KEY]: JSON.stringify({
+        serverUrl: 'https://music.example.com',
+        auth: { mode: 'apiKey', apiKey: 'hydrated-api-key' },
+      }),
+    });
+    const fake = createRoutingFakeFetch();
+    const connection = createConnectionStore({
+      storage,
+      fetch: fake.fetch,
+    });
+
+    const firstCustom = createFakeVisualizerPlugin({
+      id: 'custom-bars',
+      name: 'Custom Bars',
+      description: 'First custom plugin',
+    });
+    const secondCustom = createFakeVisualizerPlugin({
+      id: 'custom-scope',
+      name: 'Custom Scope',
+      description: 'Second custom plugin',
+    });
+    const customRegistry = createVisualizerRegistry([
+      firstCustom.plugin,
+      secondCustom.plugin,
+    ]);
+
+    const wrapper = mount(App, {
+      props: {
+        connection,
+        visualizerRegistry: customRegistry,
+      },
+    });
+
+    try {
+      await flushPromises();
+
+      const visualizer = wrapper.get('section[aria-label="Audio visualizer"]');
+      const select = visualizer.get('select[aria-label="Visualizer mode"]');
+      const options = select.findAll('option').map((opt) => ({
+        value: opt.attributes('value'),
+        text: opt.text(),
+      }));
+      expect(options).toEqual([
+        { value: 'custom-bars', text: 'Custom Bars' },
+        { value: 'custom-scope', text: 'Custom Scope' },
+      ]);
+
+      expect((select.element as HTMLSelectElement).value).toBe('custom-bars');
+      expect(visualizer.get('canvas').attributes('aria-label')).toContain(
+        'Custom Bars',
+      );
+
+      const requestsBeforeSwitch = fake.requests.length;
+
+      await select.setValue('custom-scope');
+      await flushPromises();
+
+      expect((select.element as HTMLSelectElement).value).toBe('custom-scope');
+      expect(visualizer.get('canvas').attributes('aria-label')).toContain(
+        'Custom Scope',
+      );
+      expect(firstCustom.resetCount).toBe(1);
+      expect(fake.requests).toHaveLength(requestsBeforeSwitch);
+
+      await visualizer.get('canvas').trigger('click');
+      await flushPromises();
+
+      expect((select.element as HTMLSelectElement).value).toBe('custom-bars');
+      expect(visualizer.get('canvas').attributes('aria-label')).toContain(
+        'Custom Bars',
+      );
+      expect(secondCustom.resetCount).toBe(1);
+      expect(fake.requests).toHaveLength(requestsBeforeSwitch);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('wires AudioDeck mounted <audio> element through App into VisualizerPanel for live Web Audio sampling', async () => {
+    const audioCtrl = createFakeAudioContextCtor();
+    audioCtrl.setFrequencyData([210, 150, 90]);
+    audioCtrl.setTimeDomainData([40, 128, 220]);
+    vi.stubGlobal('AudioContext', audioCtrl.AudioContextCtor);
+
+    const canvasHandle = createFakeCanvasContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((
+      contextId: string,
+    ) =>
+      contextId === '2d'
+        ? canvasHandle.ctx
+        : null) as unknown as typeof HTMLCanvasElement.prototype.getContext);
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+
+    const raf = createManualRafController();
+    let wrapper: ReturnType<typeof mount> | null = null;
+    let player: ReturnType<typeof createPlayerStore> | null = null;
+
+    try {
+      const storage = createMemoryStorage({
+        [CONNECTION_STORAGE_KEY]: JSON.stringify({
+          serverUrl: 'https://music.example.com',
+          auth: { mode: 'apiKey', apiKey: 'hydrated-api-key' },
+        }),
+      });
+      const fake = createRoutingFakeFetch();
+      const connection = createConnectionStore({
+        storage,
+        fetch: fake.fetch,
+      });
+      player = createPlayerStore({ connection });
+
+      const liveProbe = createFakeVisualizerPlugin({
+        id: 'live-probe',
+        name: 'Live Probe',
+        description: 'Captures live Web Audio frames',
+      });
+      const customRegistry = createVisualizerRegistry([liveProbe.plugin]);
+
+      wrapper = mount(App, {
+        props: {
+          connection,
+          player,
+          visualizerRegistry: customRegistry,
+        },
+      });
+
+      await flushPromises();
+      const requestsBeforePlay = fake.requests.length;
+
+      player.playTrack(
+        makeChild({
+          id: 'tr_vis_live',
+          title: 'Live Signal',
+          artist: 'Boards of Canada',
+        }),
+      );
+      await flushPromises();
+
+      expect(raf.flushNextFrame(32)).toBe(true);
+
+      const visualizer = wrapper.get('section[aria-label="Audio visualizer"]');
+      expect(audioCtrl.createMediaElementSourceCalls).toBe(1);
+      expect(audioCtrl.connectedToDestination).toBe(true);
+      expect(visualizer.get('.din-badge').text()).toBe('LIVE');
+      expect(liveProbe.renderedFrames.length).toBeGreaterThanOrEqual(1);
+
+      const lastFrame =
+        liveProbe.renderedFrames[liveProbe.renderedFrames.length - 1];
+      expect(lastFrame.isPlaying).toBe(true);
+      expect(lastFrame.frequencyData.slice(0, 4)).toEqual(
+        new Uint8Array([210, 150, 90, 0]),
+      );
+      expect(fake.requests).toHaveLength(requestsBeforePlay);
+    } finally {
+      wrapper?.unmount();
+      player?.dispose();
+      raf.restore();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
     }
   });
 });

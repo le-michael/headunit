@@ -17,6 +17,10 @@ interface Props {
 
 const props = defineProps<Props>();
 
+const emit = defineEmits<{
+  (e: 'audio-element', element: HTMLAudioElement | null): void;
+}>();
+
 const connection = props.connection ?? useConnection();
 const player = props.player ?? usePlayer();
 
@@ -412,9 +416,11 @@ watch(
 onMounted(() => {
   syncAudioVolume();
   syncAudioWithPlayer();
+  emit('audio-element', audioEl.value);
 });
 
 onUnmounted(() => {
+  emit('audio-element', null);
   unsubscribeDisconnect();
   teardownAudioState(false);
 });
