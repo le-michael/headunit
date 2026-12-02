@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from '../App.vue';
 import {
   CONNECTION_STORAGE_KEY,
@@ -8,12 +8,85 @@ import {
 import {
   createFakeFetch,
   createMemoryStorage,
+  makeAlbum,
+  makeAlbumWithSongs,
+  makeArtist,
+  makeArtistWithAlbums,
+  makeArtistsIndex,
+  makeChild,
   makeJsonResponse,
   makeOpenSubsonicExtension,
   makeScanStatus,
+  makeSearchResult3,
   makeSubsonicOkEnvelope,
   makeUser,
+  type RecordedRequest,
 } from '../test/fixtures';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+function createRoutingFakeFetch(
+  overrides: Record<string, (req: RecordedRequest) => Response> = {},
+) {
+  return createFakeFetch((req) => {
+    const pathname = new URL(req.url).pathname;
+    if (pathname in overrides) {
+      return overrides[pathname](req);
+    }
+
+    switch (pathname) {
+      case '/rest/ping':
+        return makeJsonResponse(makeSubsonicOkEnvelope());
+      case '/rest/getUser':
+        return makeJsonResponse(
+          makeSubsonicOkEnvelope({
+            user: makeUser({
+              username: 'alice',
+              adminRole: true,
+              streamRole: true,
+            }),
+          }),
+        );
+      case '/rest/tokenInfo':
+        return makeJsonResponse(
+          makeSubsonicOkEnvelope({
+            tokenInfo: { username: 'alice-key' },
+          }),
+        );
+      case '/rest/getOpenSubsonicExtensions':
+        return makeJsonResponse(
+          makeSubsonicOkEnvelope({
+            openSubsonicExtensions: [
+              makeOpenSubsonicExtension({
+                name: 'apiKeyAuthentication',
+                versions: [1],
+              }),
+            ],
+          }),
+        );
+      case '/rest/getScanStatus':
+        return makeJsonResponse(
+          makeSubsonicOkEnvelope({
+            scanStatus: makeScanStatus({
+              scanning: false,
+              count: 128,
+              lastScan: '2026-02-01T12:00:00Z',
+            }),
+          }),
+        );
+      case '/rest/getArtists':
+        return makeJsonResponse(
+          makeSubsonicOkEnvelope({
+            artists: makeArtistsIndex(),
+          }),
+        );
+      default:
+        throw new Error(`Unexpected request to ${req.method} ${req.url}`);
+    }
+  });
+}
 
 describe('App', () => {
   it('switches deck modes via click and ArrowRight and toggles the inspector drawer while preserving landmarks', async () => {
@@ -129,42 +202,7 @@ describe('App', () => {
 
   it('connects via modal AuthBay (auto-closing), hydrates StatusVfd, and re-opens modal on Disconnect', async () => {
     const storage = createMemoryStorage();
-    const fake = createFakeFetch([
-      makeJsonResponse(makeSubsonicOkEnvelope()),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          user: makeUser({
-            username: 'alice',
-            adminRole: true,
-            streamRole: true,
-          }),
-        }),
-      ),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          tokenInfo: { username: 'alice-key' },
-        }),
-      ),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          openSubsonicExtensions: [
-            makeOpenSubsonicExtension({
-              name: 'apiKeyAuthentication',
-              versions: [1],
-            }),
-          ],
-        }),
-      ),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          scanStatus: makeScanStatus({
-            scanning: false,
-            count: 128,
-            lastScan: '2026-02-01T12:00:00Z',
-          }),
-        }),
-      ),
-    ]);
+    const fake = createRoutingFakeFetch();
     const connection = createConnectionStore({
       storage,
       fetch: fake.fetch,
@@ -192,13 +230,16 @@ describe('App', () => {
       const requestedPaths = fake.requests.map(
         (req) => new URL(req.url).pathname,
       );
-      expect(requestedPaths).toEqual([
+      expect(requestedPaths.slice(0, 3)).toEqual([
         '/rest/ping',
         '/rest/getUser',
         '/rest/tokenInfo',
-        '/rest/getOpenSubsonicExtensions',
-        '/rest/getScanStatus',
       ]);
+      expect(requestedPaths).toContain('/rest/getOpenSubsonicExtensions');
+      expect(requestedPaths).toContain('/rest/getScanStatus');
+      expect(requestedPaths).toContain('/rest/getArtists');
+      expect(requestedPaths).not.toContain('/rest/getCoverArt');
+      expect(requestedPaths).toHaveLength(6);
 
       expect(connection.isConnected.value).toBe(true);
       expect(storage.getItem(CONNECTION_STORAGE_KEY)).not.toBeNull();
@@ -217,7 +258,7 @@ describe('App', () => {
       const inspectorToggle = wrapper.get(
         'button[aria-controls="headunit-inspector-drawer"]',
       );
-      expect(inspectorToggle.text()).toContain('5');
+      expect(inspectorToggle.text()).toContain('6');
 
       // Re-open Connection modal via header button to inspect/disconnect.
       const headerConnButton = wrapper.get(
@@ -243,7 +284,7 @@ describe('App', () => {
       expect(vfd.text()).toContain('NOT AUTHENTICATED');
       // Modal remains open on disconnect so the user can reconnect cleanly.
       expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
-      expect(fake.requests).toHaveLength(5);
+      expect(fake.requests).toHaveLength(6);
     } finally {
       wrapper.unmount();
     }
@@ -251,34 +292,20 @@ describe('App', () => {
 
   it('reuses probed extensions on connect and resets StatusVfd EXTENSIONS to STANDBY on disconnect', async () => {
     const storage = createMemoryStorage();
-    const fake = createFakeFetch([
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          openSubsonicExtensions: [
-            makeOpenSubsonicExtension({
-              name: 'apiKeyAuthentication',
-              versions: [1],
-            }),
-          ],
-        }),
-      ),
-      makeJsonResponse(makeSubsonicOkEnvelope()),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          user: makeUser({ username: 'alice', streamRole: true }),
-        }),
-      ),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          tokenInfo: { username: 'alice-key' },
-        }),
-      ),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          scanStatus: makeScanStatus({ scanning: false, count: 64 }),
-        }),
-      ),
-    ]);
+    const fake = createRoutingFakeFetch({
+      '/rest/getUser': () =>
+        makeJsonResponse(
+          makeSubsonicOkEnvelope({
+            user: makeUser({ username: 'alice', streamRole: true }),
+          }),
+        ),
+      '/rest/getScanStatus': () =>
+        makeJsonResponse(
+          makeSubsonicOkEnvelope({
+            scanStatus: makeScanStatus({ scanning: false, count: 64 }),
+          }),
+        ),
+    });
     const connection = createConnectionStore({
       storage,
       fetch: fake.fetch,
@@ -308,13 +335,17 @@ describe('App', () => {
       const requestedPaths = fake.requests.map(
         (req) => new URL(req.url).pathname,
       );
-      expect(requestedPaths).toEqual([
-        '/rest/getOpenSubsonicExtensions',
-        '/rest/ping',
-        '/rest/getUser',
-        '/rest/tokenInfo',
-        '/rest/getScanStatus',
-      ]);
+      expect(requestedPaths[0]).toBe('/rest/getOpenSubsonicExtensions');
+      expect(
+        requestedPaths.filter((p) => p === '/rest/getOpenSubsonicExtensions'),
+      ).toHaveLength(1);
+      expect(requestedPaths).toContain('/rest/ping');
+      expect(requestedPaths).toContain('/rest/getUser');
+      expect(requestedPaths).toContain('/rest/tokenInfo');
+      expect(requestedPaths).toContain('/rest/getScanStatus');
+      expect(requestedPaths).toContain('/rest/getArtists');
+      expect(requestedPaths).not.toContain('/rest/getCoverArt');
+      expect(requestedPaths).toHaveLength(6);
 
       const vfd = wrapper.get('section[aria-label="Server and scan status"]');
       const extensionsCell = vfd
@@ -338,7 +369,7 @@ describe('App', () => {
       expect(connection.isConnected.value).toBe(false);
       expect(extensionsCell!.text()).toContain('STANDBY');
       expect(extensionsCell!.text()).not.toContain('apiKeyAuthentication');
-      expect(fake.requests).toHaveLength(5);
+      expect(fake.requests).toHaveLength(6);
     } finally {
       wrapper.unmount();
     }
@@ -351,29 +382,26 @@ describe('App', () => {
         auth: { mode: 'apiKey', apiKey: 'hydrated-api-key' },
       }),
     });
-    const fake = createFakeFetch([
-      makeJsonResponse(makeSubsonicOkEnvelope()),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          user: makeUser({ username: 'alice', streamRole: true }),
-        }),
-      ),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          tokenInfo: { username: 'alice-key' },
-        }),
-      ),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          openSubsonicExtensions: [makeOpenSubsonicExtension()],
-        }),
-      ),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          scanStatus: makeScanStatus({ scanning: false, count: 42 }),
-        }),
-      ),
-    ]);
+    const fake = createRoutingFakeFetch({
+      '/rest/getUser': () =>
+        makeJsonResponse(
+          makeSubsonicOkEnvelope({
+            user: makeUser({ username: 'alice', streamRole: true }),
+          }),
+        ),
+      '/rest/getOpenSubsonicExtensions': () =>
+        makeJsonResponse(
+          makeSubsonicOkEnvelope({
+            openSubsonicExtensions: [makeOpenSubsonicExtension()],
+          }),
+        ),
+      '/rest/getScanStatus': () =>
+        makeJsonResponse(
+          makeSubsonicOkEnvelope({
+            scanStatus: makeScanStatus({ scanning: false, count: 42 }),
+          }),
+        ),
+    });
     const connection = createConnectionStore({
       storage,
       fetch: fake.fetch,
@@ -494,6 +522,344 @@ describe('App', () => {
       const reopenedDialog = wrapper.get('#headunit-connection-dialog');
       expect(chassisContainer!.hasAttribute('inert')).toBe(true);
       expect(document.activeElement).toBe(reopenedDialog.element);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('connects via AuthBay to load StatusVfd and LibraryBrowser, navigates Search into LibraryBrowser, plays track in AudioDeck, and wipes audio src on Disconnect', async () => {
+    const playSpy = vi
+      .spyOn(HTMLMediaElement.prototype, 'play')
+      .mockResolvedValue(undefined);
+    const pauseSpy = vi
+      .spyOn(HTMLMediaElement.prototype, 'pause')
+      .mockImplementation(() => {});
+    const loadSpy = vi
+      .spyOn(HTMLMediaElement.prototype, 'load')
+      .mockImplementation(() => {});
+
+    const searchArtist = makeArtist({
+      id: 'ar_2',
+      name: 'Boards of Canada',
+      albumCount: 1,
+    });
+    const searchAlbum = makeAlbum({
+      id: 'al_2',
+      name: 'Music Has the Right to Children',
+      artist: 'Boards of Canada',
+      artistId: 'ar_2',
+      songCount: 1,
+      duration: 151,
+      year: 1998,
+    });
+    const searchTrack = makeChild({
+      id: 'tr_2',
+      parent: 'al_2',
+      title: 'Roygbiv',
+      album: 'Music Has the Right to Children',
+      artist: 'Boards of Canada',
+      albumId: 'al_2',
+      artistId: 'ar_2',
+      duration: 151,
+      suffix: 'mp3',
+      contentType: 'audio/mpeg',
+      bitRate: 320,
+    });
+
+    const storage = createMemoryStorage();
+    const fake = createRoutingFakeFetch({
+      '/rest/search3': () =>
+        makeJsonResponse(
+          makeSubsonicOkEnvelope({
+            searchResult3: makeSearchResult3({
+              artist: [searchArtist],
+              album: [searchAlbum],
+              song: [searchTrack],
+            }),
+          }),
+        ),
+      '/rest/getArtist': () =>
+        makeJsonResponse(
+          makeSubsonicOkEnvelope({
+            artist: makeArtistWithAlbums({
+              ...searchArtist,
+              album: [searchAlbum],
+            }),
+          }),
+        ),
+      '/rest/getAlbum': () =>
+        makeJsonResponse(
+          makeSubsonicOkEnvelope({
+            album: makeAlbumWithSongs({
+              ...searchAlbum,
+              song: [searchTrack],
+            }),
+          }),
+        ),
+    });
+    const connection = createConnectionStore({
+      storage,
+      fetch: fake.fetch,
+    });
+
+    const wrapper = mount(App, {
+      props: { connection },
+    });
+
+    try {
+      await wrapper
+        .get('#auth-server-url')
+        .setValue('https://music.example.com/');
+      await wrapper.get('#auth-api-key').setValue('test-api-key');
+      await wrapper
+        .get('section[aria-label="Connection and Authentication"] form')
+        .trigger('submit');
+      await flushPromises();
+
+      const vfd = wrapper.get('section[aria-label="Server and scan status"]');
+      expect(vfd.text()).toContain('ONLINE');
+      expect(wrapper.get('#panel-library').text()).toContain('Sample Artist');
+
+      // Switch to SEARCH, execute search3, and navigate artist -> album -> track.
+      await wrapper.get('#tab-search').trigger('click');
+      await wrapper.get('#search3-query').setValue('Boards');
+      await wrapper
+        .get('section[aria-label="Search library"] form')
+        .trigger('submit');
+      await flushPromises();
+
+      expect(wrapper.get('#panel-search').text()).toContain('Boards of Canada');
+      await wrapper
+        .get('button[aria-label="Open artist Boards of Canada"]')
+        .trigger('click');
+      await flushPromises();
+
+      expect(wrapper.get('#tab-library').attributes('aria-selected')).toBe(
+        'true',
+      );
+      expect(wrapper.get('#panel-library').text()).toContain(
+        'Music Has the Right to Children',
+      );
+
+      const openAlbumButton = wrapper
+        .get('#panel-library')
+        .findAll('button')
+        .find((btn) => btn.text() === 'Open');
+      expect(openAlbumButton).toBeDefined();
+      await openAlbumButton!.trigger('click');
+      await flushPromises();
+
+      expect(wrapper.get('#panel-library').text()).toContain('Roygbiv');
+
+      // Play track and verify AudioDeck loads stream URL into <audio>.
+      const playTrackButton = wrapper
+        .get('#panel-library')
+        .findAll('button')
+        .find((btn) => btn.text() === 'Play');
+      expect(playTrackButton).toBeDefined();
+      await playTrackButton!.trigger('click');
+      await flushPromises();
+
+      const audioEl = wrapper.get('audio').element as HTMLAudioElement;
+      const streamSrc = audioEl.getAttribute('src') ?? '';
+      expect(streamSrc).toContain('https://music.example.com/rest/stream?');
+      const parsedStreamUrl = new URL(streamSrc);
+      expect(parsedStreamUrl.searchParams.get('id')).toBe('tr_2');
+      expect(parsedStreamUrl.searchParams.get('apiKey')).toBe('test-api-key');
+      expect(playSpy).toHaveBeenCalledTimes(1);
+      expect(loadSpy).toHaveBeenCalledTimes(1);
+
+      const deck = wrapper.get('section[aria-label="Audio transport deck"]');
+      expect(deck.text()).toContain('Boards of Canada — Roygbiv');
+      expect(deck.text()).toContain('PLAYING');
+
+      // Disconnect resets VFD, storage, audio src, and re-opens Connection modal.
+      await wrapper
+        .get('button[aria-controls="headunit-connection-dialog"]')
+        .trigger('click');
+      const disconnectButton = wrapper
+        .get('[role="dialog"]')
+        .findAll('button')
+        .find((btn) => btn.text() === 'Disconnect');
+      expect(disconnectButton).toBeDefined();
+      await disconnectButton!.trigger('click');
+      await flushPromises();
+
+      expect(vfd.text()).toContain('OFFLINE');
+      expect(storage.getItem(CONNECTION_STORAGE_KEY)).toBeNull();
+      expect(audioEl.hasAttribute('src')).toBe(false);
+      expect(pauseSpy).toHaveBeenCalled();
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
+
+      const requestedPaths = fake.requests.map(
+        (req) => new URL(req.url).pathname,
+      );
+      expect(requestedPaths).toContain('/rest/getArtists');
+      expect(requestedPaths).toContain('/rest/search3');
+      expect(requestedPaths).toContain('/rest/getArtist');
+      expect(requestedPaths).toContain('/rest/getAlbum');
+      expect(
+        requestedPaths.some((path) => path.includes('getCoverArt')),
+      ).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('opens SongDetailModal from Search and closes it when switching deck modes', async () => {
+    const song = makeChild({
+      id: 'tr_9',
+      title: 'Aquarius',
+      artist: 'Boards of Canada',
+      album: 'Music Has the Right to Children',
+    });
+    const storage = createMemoryStorage({
+      [CONNECTION_STORAGE_KEY]: JSON.stringify({
+        serverUrl: 'https://music.example.com',
+        auth: { mode: 'apiKey', apiKey: 'hydrated-api-key' },
+      }),
+    });
+    const fake = createRoutingFakeFetch({
+      '/rest/search3': () =>
+        makeJsonResponse(
+          makeSubsonicOkEnvelope({
+            searchResult3: makeSearchResult3({
+              artist: [],
+              album: [],
+              song: [song],
+            }),
+          }),
+        ),
+      '/rest/getSong': () =>
+        makeJsonResponse(
+          makeSubsonicOkEnvelope({
+            song,
+          }),
+        ),
+    });
+    const connection = createConnectionStore({
+      storage,
+      fetch: fake.fetch,
+    });
+
+    const wrapper = mount(App, {
+      props: { connection },
+    });
+
+    try {
+      await flushPromises();
+
+      await wrapper.get('#tab-search').trigger('click');
+      await wrapper.get('#search3-query').setValue('Aquarius');
+      await wrapper
+        .get('section[aria-label="Search library"] form')
+        .trigger('submit');
+      await flushPromises();
+
+      await wrapper
+        .get('button[aria-label="Inspect Aquarius"]')
+        .trigger('click');
+      await flushPromises();
+
+      expect(wrapper.findAll('#song-detail-title')).toHaveLength(1);
+      expect(wrapper.get('#song-detail-title').text()).toBe(
+        'Track Info: Aquarius',
+      );
+
+      // Switching activeMode closes App's SongDetailModal so it cannot overlap LibraryBrowser's modal.
+      await wrapper.get('#tab-library').trigger('click');
+      await flushPromises();
+
+      expect(wrapper.findAll('#song-detail-title')).toHaveLength(0);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('clears Search deep-link target so returning from QUEUE to LIBRARY renders root artist index', async () => {
+    const searchArtist = makeArtist({
+      id: 'ar_2',
+      name: 'Boards of Canada',
+      albumCount: 1,
+    });
+    const searchAlbum = makeAlbum({
+      id: 'al_2',
+      name: 'Music Has the Right to Children',
+      artist: 'Boards of Canada',
+      artistId: 'ar_2',
+    });
+
+    const storage = createMemoryStorage({
+      [CONNECTION_STORAGE_KEY]: JSON.stringify({
+        serverUrl: 'https://music.example.com',
+        auth: { mode: 'apiKey', apiKey: 'hydrated-api-key' },
+      }),
+    });
+    const fake = createRoutingFakeFetch({
+      '/rest/search3': () =>
+        makeJsonResponse(
+          makeSubsonicOkEnvelope({
+            searchResult3: makeSearchResult3({
+              artist: [searchArtist],
+              album: [],
+              song: [],
+            }),
+          }),
+        ),
+      '/rest/getArtist': () =>
+        makeJsonResponse(
+          makeSubsonicOkEnvelope({
+            artist: makeArtistWithAlbums({
+              ...searchArtist,
+              album: [searchAlbum],
+            }),
+          }),
+        ),
+    });
+    const connection = createConnectionStore({
+      storage,
+      fetch: fake.fetch,
+    });
+
+    const wrapper = mount(App, {
+      props: { connection },
+    });
+
+    try {
+      await flushPromises();
+      expect(wrapper.get('#panel-library').text()).toContain('Sample Artist');
+
+      await wrapper.get('#tab-search').trigger('click');
+      await wrapper.get('#search3-query').setValue('Boards');
+      await wrapper
+        .get('section[aria-label="Search library"] form')
+        .trigger('submit');
+      await flushPromises();
+
+      await wrapper
+        .get('button[aria-label="Open artist Boards of Canada"]')
+        .trigger('click');
+      await flushPromises();
+
+      expect(wrapper.get('#tab-library').attributes('aria-selected')).toBe(
+        'true',
+      );
+      expect(wrapper.get('#panel-library').text()).toContain(
+        'Music Has the Right to Children',
+      );
+
+      // Navigate away to QUEUE and back to LIBRARY — stale search target must not re-apply.
+      await wrapper.get('#tab-queue').trigger('click');
+      await flushPromises();
+      expect(wrapper.get('#panel-queue').text()).toContain('QUEUE');
+
+      await wrapper.get('#tab-library').trigger('click');
+      await flushPromises();
+
+      const libraryPanelText = wrapper.get('#panel-library').text();
+      expect(libraryPanelText).toContain('Artist Index');
+      expect(libraryPanelText).toContain('Sample Artist');
+      expect(libraryPanelText).not.toContain('Music Has the Right to Children');
     } finally {
       wrapper.unmount();
     }

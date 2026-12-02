@@ -1,23 +1,43 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import AudioDeck from './components/AudioDeck.vue';
 import AuthBay, { type ServerProbeResult } from './components/AuthBay.vue';
 import HeadunitChassis, {
   type DeckViewMode,
 } from './components/HeadunitChassis.vue';
+import LibraryBrowser, {
+  type LibraryNavigationTarget,
+} from './components/LibraryBrowser.vue';
+import QueuePanel from './components/QueuePanel.vue';
+import SearchPanel, {
+  type SearchSelectAlbumPayload,
+  type SearchSelectArtistPayload,
+} from './components/SearchPanel.vue';
+import SongDetailModal from './components/SongDetailModal.vue';
 import StatusVfd from './components/StatusVfd.vue';
 import {
   useConnection,
   type ConnectionStore,
   type VerifiedSessionInfo,
 } from './state/connection';
+import {
+  createPlayerStore,
+  usePlayer,
+  type PlayerStore,
+} from './state/player';
 
 interface Props {
   connection?: ConnectionStore;
+  player?: PlayerStore;
 }
 
 const props = defineProps<Props>();
 
 const connection = props.connection ?? useConnection();
+const ownsPlayer = props.connection !== undefined && props.player === undefined;
+const player =
+  props.player ??
+  (ownsPlayer ? createPlayerStore({ connection }) : usePlayer());
 
 const activeMode = ref<DeckViewMode>('library');
 const inspectorOpen = ref<boolean>(false);
@@ -25,6 +45,8 @@ const connectionModalOpen = ref<boolean>(!connection.isConnected.value);
 const verifiedSession = ref<VerifiedSessionInfo | null>(null);
 const probedResult = ref<ServerProbeResult | null>(null);
 const telemetryCount = ref<number>(connection.telemetry.getEntries().length);
+const libraryTarget = ref<LibraryNavigationTarget | null>(null);
+const inspectedSongId = ref<string | null>(null);
 
 const connectionDialogEl = ref<HTMLElement | null>(null);
 const connectionTriggerEl = ref<HTMLButtonElement | null>(null);
@@ -42,6 +64,8 @@ const probedExtensions = computed(() => {
 function handleDisconnectReset(): void {
   verifiedSession.value = null;
   probedResult.value = null;
+  inspectedSongId.value = null;
+  libraryTarget.value = null;
   connectionModalOpen.value = true;
 }
 
@@ -64,6 +88,13 @@ function onWindowKeydown(event: KeyboardEvent): void {
     closeConnectionModal();
   }
 }
+
+watch(activeMode, (nextMode) => {
+  inspectedSongId.value = null;
+  if (nextMode !== 'library') {
+    libraryTarget.value = null;
+  }
+});
 
 watch(connectionModalOpen, async (open, wasOpen) => {
   await nextTick();
@@ -93,6 +124,9 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onWindowKeydown);
   unsubscribeTelemetry();
   unsubscribeDisconnect();
+  if (ownsPlayer) {
+    player.dispose();
+  }
 });
 
 function handleProbed(payload: ServerProbeResult): void {
@@ -103,10 +137,39 @@ function handleConnected(payload: VerifiedSessionInfo): void {
   verifiedSession.value = payload;
   connectionModalOpen.value = false;
 }
+
+function handleSelectArtist(payload: SearchSelectArtistPayload): void {
+  libraryTarget.value = {
+    kind: 'artist',
+    artistId: payload.artistId,
+    artistName: payload.artistName,
+  };
+  activeMode.value = 'library';
+}
+
+function handleSelectAlbum(payload: SearchSelectAlbumPayload): void {
+  libraryTarget.value = {
+    kind: 'album',
+    albumId: payload.albumId,
+    albumName: payload.albumName,
+    artistId: payload.artistId,
+    artistName: payload.artistName,
+  };
+  activeMode.value = 'library';
+}
+
+function handleInspectSong(songId: string): void {
+  inspectedSongId.value = songId;
+}
 </script>
 
 <template>
-  <div :inert="connectionModalOpen">
+  <div
+    :inert="
+      connectionModalOpen ||
+      (inspectedSongId !== null && connection.isConnected.value)
+    "
+  >
     <HeadunitChassis
       v-model:active-mode="activeMode"
       v-model:inspector-open="inspectorOpen"
@@ -135,32 +198,30 @@ function handleConnected(payload: VerifiedSessionInfo): void {
         />
       </template>
 
-      <div v-if="activeMode === 'library'" class="lcd-placeholder">
-        <div class="vfd-label">Library</div>
-        <p class="din-hint">
-          {{
-            connection.isConnected.value
-              ? 'Connected. Library browser will appear here.'
-              : 'Connect to an OpenSubsonic server to browse artists, albums, and tracks.'
-          }}
-        </p>
-      </div>
-      <div v-else-if="activeMode === 'search'" class="lcd-placeholder">
-        <div class="vfd-label">Search</div>
-        <p class="din-hint">
-          Search artists, albums, and tracks via OpenSubsonic search3.
-        </p>
-      </div>
-      <div v-else class="lcd-placeholder">
-        <div class="vfd-label">Playlist Queue</div>
-        <p class="din-hint">Queued tracks will appear here.</p>
-      </div>
+      <LibraryBrowser
+        v-if="activeMode === 'library'"
+        :connection="connection"
+        :player="player"
+        :external-target="libraryTarget"
+        @target-consumed="libraryTarget = null"
+      />
+      <SearchPanel
+        v-else-if="activeMode === 'search'"
+        :connection="connection"
+        :player="player"
+        @select-artist="handleSelectArtist"
+        @select-album="handleSelectAlbum"
+        @inspect-song="handleInspectSong"
+      />
+      <QueuePanel
+        v-else
+        :connection="connection"
+        :player="player"
+        @inspect-song="handleInspectSong"
+      />
 
       <template #deck>
-        <div class="vfd-actions">
-          <span class="vfd-label">Player</span>
-          <span class="din-badge din-badge--muted">Ready</span>
-        </div>
+        <AudioDeck :connection="connection" :player="player" />
       </template>
 
       <template #inspector>
@@ -207,4 +268,11 @@ function handleConnected(payload: VerifiedSessionInfo): void {
       />
     </div>
   </div>
+
+  <SongDetailModal
+    v-if="inspectedSongId !== null && connection.isConnected.value"
+    :connection="connection"
+    :song-id="inspectedSongId"
+    @close="inspectedSongId = null"
+  />
 </template>
