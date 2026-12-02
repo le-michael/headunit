@@ -1,0 +1,115 @@
+/*
+ * Headunit 90s Car Stereo / DIN VFD Design Tokens & Base Styles
+ * Strictly offline system/web-safe font stacks (no external network requests).
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* DIN Chassis & Brushed Aluminum Surfaces */
+  --chassis-bg: #181c22;
+  --chassis-dark: #0e1116;
+  --chassis-panel: #21262e;
+  --bezel-metal: #2d333d;
+  --bezel-highlight: rgba(255, 255, 255, 0.14);
+  --bezel-shadow: rgba(0, 0, 0, 0.72);
+
+  /* Silkscreen Faceplate Typography */
+  --silkscreen: #e6ecf2;
+  --silkscreen-muted: #98a4b3;
+
+  /* Vacuum Fluorescent Display (VFD) Phosphors */
+  --vfd-bg: #070b0d;
+  --vfd-glass-border: #2c353f;
+  --vfd-amber: #ffb020;
+  --vfd-amber-dim: #7a5210;
+  --vfd-amber-glow: rgba(255, 176, 32, 0.42);
+  --vfd-green: #38f288;
+  --vfd-green-dim: #18643a;
+  --vfd-green-glow: rgba(56, 242, 136, 0.36);
+  --vfd-red: #ff4d5a;
+  --vfd-red-dim: #6e1c24;
+  --vfd-red-glow: rgba(255, 77, 90, 0.4);
+
+  /* Recessed Dot-Matrix LCD Viewport */
+  --lcd-bg: #0b1016;
+  --lcd-surface: #121922;
+  --lcd-border: #283342;
+  --lcd-text: #dce5ef;
+  --lcd-muted: #8b9bb0;
+
+  /* Offline System & Web-Safe Font Stacks */
+  --font-display: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', 'Roboto Mono',
+    'Liberation Mono', Menlo, Consolas, monospace;
+  --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--chassis-dark);
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(255, 176, 32, 0.06), transparent 52%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.014) 0px,
+      rgba(255, 255, 255, 0.014) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(180deg, #11151b 0%, #090b0f 100%);
+  color: var(--silkscreen);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--vfd-amber);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

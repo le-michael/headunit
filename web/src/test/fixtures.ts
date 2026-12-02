@@ -8,6 +8,7 @@ import {
   type ArtistsID3,
   type Child,
   type MusicFolder,
+  type OpenSubsonicExtension,
   type ScanStatus,
   type SearchResult3,
   type SubsonicJsonEnvelope,
@@ -33,6 +34,16 @@ export function makeApiError(overrides?: Partial<APIError>): APIError {
   return {
     code: 0,
     message: 'An error occurred',
+    ...overrides,
+  };
+}
+
+export function makeOpenSubsonicExtension(
+  overrides?: Partial<OpenSubsonicExtension>,
+): OpenSubsonicExtension {
+  return {
+    name: 'apiKeyAuthentication',
+    versions: [1],
     ...overrides,
   };
 }

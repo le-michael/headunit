@@ -7,10 +7,27 @@ import {
 } from 'vue';
 import { HeadunitClient } from '../api/client';
 import { TelemetryStore } from '../api/telemetry';
-import type { AuthConfig, HttpMethod } from '../api/types';
+import type {
+  AuthConfig,
+  HttpMethod,
+  SubsonicResponse,
+  TokenInfo,
+  User,
+} from '../api/types';
 
 export const DEFAULT_SERVER_URL = 'http://localhost:4533';
 export const CONNECTION_STORAGE_KEY = 'headunit.web.connection.v1';
+
+export interface ClientOverrides {
+  serverUrl?: string;
+  auth?: AuthConfig | null;
+}
+
+export interface VerifiedSessionInfo {
+  server: SubsonicResponse;
+  user: User;
+  tokenInfo: TokenInfo | null;
+}
 
 export interface ConnectionConfig {
   serverUrl: string;
@@ -43,6 +60,7 @@ export interface ConnectionStore {
   connect(config: ConnectionConfig): void;
   disconnect(): void;
   onDisconnect(hook: () => void): () => void;
+  createClient(overrides?: ClientOverrides): HeadunitClient;
 }
 
 interface PersistedConnection {
@@ -223,18 +241,35 @@ export function createConnectionStore(
 
   const isConnected = computed<boolean>(() => auth.value !== null);
 
-  const client = computed<HeadunitClient>(
-    () =>
-      new HeadunitClient({
-        baseUrl: serverUrl.value,
-        auth: auth.value,
-        useViewSuffix: useViewSuffix.value,
-        method: httpMethod.value,
-        fetch: options?.fetch,
-        telemetry,
-        saltGenerator: options?.saltGenerator,
-      }),
-  );
+  function resolveServerUrl(url: string): string {
+    const normalized = normalizeServerUrl(url);
+    return normalized === '' ? fallbackServerUrl : normalized;
+  }
+
+  function createClient(overrides?: ClientOverrides): HeadunitClient {
+    const targetUrl =
+      overrides?.serverUrl !== undefined
+        ? resolveServerUrl(overrides.serverUrl)
+        : serverUrl.value;
+    const targetAuth =
+      overrides !== undefined &&
+      'auth' in overrides &&
+      overrides.auth !== undefined
+        ? overrides.auth
+        : auth.value;
+
+    return new HeadunitClient({
+      baseUrl: targetUrl,
+      auth: targetAuth,
+      useViewSuffix: useViewSuffix.value,
+      method: httpMethod.value,
+      fetch: options?.fetch,
+      telemetry,
+      saltGenerator: options?.saltGenerator,
+    });
+  }
+
+  const client = computed<HeadunitClient>(() => createClient());
 
   const disconnectHooks = new Set<() => void>();
 
@@ -252,8 +287,7 @@ export function createConnectionStore(
   }
 
   function setServerUrl(url: string): void {
-    const normalized = normalizeServerUrl(url);
-    serverUrl.value = normalized === '' ? fallbackServerUrl : normalized;
+    serverUrl.value = resolveServerUrl(url);
     persistIfConnected();
   }
 
@@ -271,8 +305,7 @@ export function createConnectionStore(
   }
 
   function connect(config: ConnectionConfig): void {
-    const normalized = normalizeServerUrl(config.serverUrl);
-    serverUrl.value = normalized === '' ? fallbackServerUrl : normalized;
+    serverUrl.value = resolveServerUrl(config.serverUrl);
     auth.value = cloneAuthConfig(config.auth);
     if (config.useViewSuffix !== undefined) {
       useViewSuffix.value = config.useViewSuffix;
@@ -316,6 +349,7 @@ export function createConnectionStore(
     connect,
     disconnect,
     onDisconnect,
+    createClient,
   };
 }
 
