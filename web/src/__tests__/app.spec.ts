@@ -864,4 +864,54 @@ describe('App', () => {
       wrapper.unmount();
     }
   });
+
+  it('opens INSPECTOR after connect, displays redacted logged startup calls, and switches to Endpoint Prober', async () => {
+    const storage = createMemoryStorage();
+    const fake = createRoutingFakeFetch();
+    const connection = createConnectionStore({
+      storage,
+      fetch: fake.fetch,
+    });
+
+    const wrapper = mount(App, {
+      props: { connection },
+    });
+
+    try {
+      await wrapper
+        .get('#auth-server-url')
+        .setValue('https://music.example.com/');
+      await wrapper.get('#auth-api-key').setValue('app-secret-api-key');
+      await wrapper
+        .get('section[aria-label="Connection and Authentication"] form')
+        .trigger('submit');
+      await flushPromises();
+
+      const inspectorToggle = wrapper.get(
+        'button[aria-controls="headunit-inspector-drawer"]',
+      );
+      await inspectorToggle.trigger('click');
+      await flushPromises();
+
+      const drawer = wrapper.get('#headunit-inspector-drawer');
+      expect(drawer.text()).toContain('API Inspector');
+      expect(drawer.text()).toContain('6 calls');
+
+      const logPanel = drawer.get('#inspector-panel-log');
+      expect(logPanel.text()).toContain('ping');
+      expect(logPanel.text()).toContain('getUser');
+      expect(logPanel.text()).toContain('getArtists');
+      expect(logPanel.text()).toContain('apiKey=REDACTED');
+      expect(logPanel.text()).not.toContain('app-secret-api-key');
+
+      await drawer.get('#inspector-tab-prober').trigger('click');
+      await flushPromises();
+
+      expect(drawer.find('#inspector-panel-prober').exists()).toBe(true);
+      expect(drawer.find('#prober-preset').exists()).toBe(true);
+      expect(drawer.find('#prober-endpoint').exists()).toBe(true);
+    } finally {
+      wrapper.unmount();
+    }
+  });
 });

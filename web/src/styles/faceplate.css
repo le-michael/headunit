@@ -1349,3 +1349,213 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   Classic Winamp 2.x API Inspector & Endpoint Prober Styles
+   ========================================================================== */
+
+.inspector-shell {
+  display: flex;
+  flex-direction: column;
+  background: var(--chassis-panel);
+  border-top: 2px solid var(--bezel-highlight);
+  border-left: 2px solid var(--bezel-highlight);
+  border-right: 2px solid var(--bezel-shadow);
+  border-bottom: 2px solid var(--bezel-shadow);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.08), 3px 4px 12px rgba(0, 0, 0, 0.6);
+  font-family: var(--font-ui);
+  color: var(--silkscreen);
+}
+
+.inspector-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 10px;
+  background: linear-gradient(180deg, #424a6d 0%, #292f4a 100%);
+  border-bottom: 1px solid var(--bezel-shadow);
+}
+
+.inspector-hint {
+  margin: 0;
+}
+
+.inspector-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  background: var(--vfd-bg);
+  border: 1px inset var(--lcd-border);
+}
+
+.inspector-log-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  max-height: 280px;
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  border-right: 1px solid var(--lcd-border);
+}
+
+.inspector-log-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 1px solid #141724;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: #000000;
+  color: var(--silkscreen-muted);
+}
+
+.inspector-log-item:hover {
+  background: #111524;
+  color: var(--silkscreen);
+}
+
+.inspector-log-item--active,
+.inspector-log-item--active:hover {
+  background: var(--winamp-selection);
+  color: #ffffff;
+}
+
+.inspector-detail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 8px;
+  background: var(--lcd-surface);
+  color: var(--silkscreen);
+  font-size: 0.78rem;
+}
+
+.inspector-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--lcd-border);
+}
+
+.inspector-alert {
+  margin-top: 4px;
+  margin-bottom: 6px;
+}
+
+.inspector-alert--compact {
+  margin-top: 0;
+  margin-bottom: 6px;
+}
+
+.inspector-probe-alert {
+  margin: 8px;
+}
+
+.inspector-code {
+  margin: 0;
+  padding: 8px;
+  max-height: 220px;
+  background: #040508;
+  border: 1px solid var(--lcd-border);
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  color: var(--lcd-text);
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.inspector-code--compact {
+  margin-bottom: 6px;
+  max-height: 120px;
+  flex: 0 0 auto;
+}
+
+.inspector-headers {
+  margin: 4px 0;
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  color: var(--silkscreen-muted);
+  word-break: break-all;
+}
+
+.inspector-prober-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  background: var(--chassis-panel);
+}
+
+.inspector-prober-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.inspector-toggles {
+  align-self: end;
+}
+
+.inspector-checkbox {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.inspector-params-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--chassis-bg);
+  padding: 6px;
+  border: 1px inset var(--bezel-metal);
+}
+
+.inspector-params-header {
+  justify-content: space-between;
+}
+
+.inspector-param-row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.din-badge--red {
+  border-color: var(--vfd-red);
+  background: #24090c;
+  color: #ffc2c7;
+}
+
+@media (max-width: 900px) {
+  .inspector-split {
+    grid-template-columns: 1fr;
+  }
+
+  .inspector-log-list {
+    max-height: 180px;
+    border-right: none;
+    border-bottom: 1px solid var(--lcd-border);
+  }
+}
+
+@media (max-width: 600px) {
+  .inspector-prober-grid {
+    grid-template-columns: 1fr;
+  }
+}
