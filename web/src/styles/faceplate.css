@@ -1,0 +1,831 @@
+/*
+ * Headunit Classic Winamp 2.x Stacked Window Chrome & Faceplate Components
+ */
+
+@keyframes din-led-blink {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 6px var(--vfd-amber-glow), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  }
+  50% {
+    opacity: 0.35;
+    box-shadow: 0 0 2px var(--vfd-amber-dim), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  }
+}
+
+/* Outer Desktop Stage & Stacked Winamp 2.x Modular Chassis */
+
+.din-stage {
+  width: 100%;
+  min-height: 100vh;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.din-chassis {
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border-radius: 0;
+  background-color: var(--chassis-dark);
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.016) 0px,
+      rgba(255, 255, 255, 0.016) 1px,
+      rgba(0, 0, 0, 0.12) 1px,
+      rgba(0, 0, 0, 0.12) 2px
+    ),
+    linear-gradient(180deg, var(--chassis-panel) 0%, var(--chassis-dark) 100%);
+  border-top: 2px solid #6e7899;
+  border-left: 2px solid #6e7899;
+  border-right: 2px solid #0b0d14;
+  border-bottom: 2px solid #0b0d14;
+  box-shadow:
+    inset 1px 1px 0 rgba(123, 133, 168, 0.25),
+    inset -1px -1px 0 var(--bezel-shadow);
+}
+
+/* Iconic Winamp 2.x Horizontal-Ridged Titlebar */
+
+.din-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  padding: 0.35rem 0.55rem;
+  border-radius: 0;
+  background-color: #1a1e2e;
+  background-image:
+    repeating-linear-gradient(
+      180deg,
+      rgba(240, 196, 70, 0.34) 0px,
+      rgba(240, 196, 70, 0.34) 1px,
+      rgba(13, 15, 24, 0.88) 1px,
+      rgba(13, 15, 24, 0.88) 3px
+    ),
+    linear-gradient(180deg, #2b314a 0%, #171a29 100%);
+  border-top: 1px solid var(--bezel-highlight);
+  border-left: 1px solid var(--bezel-highlight);
+  border-right: 1px solid var(--bezel-shadow);
+  border-bottom: 2px solid var(--bezel-shadow);
+  box-shadow:
+    inset 0 1px 0 rgba(201, 164, 59, 0.35),
+    0 1px 0 rgba(110, 120, 153, 0.3);
+}
+
+.din-brand {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.12rem 0.5rem;
+  background: linear-gradient(180deg, #2d324b 0%, #1b1f30 100%);
+  border-top: 1px solid #6e7899;
+  border-left: 1px solid #6e7899;
+  border-right: 1px solid #0b0d14;
+  border-bottom: 1px solid #0b0d14;
+}
+
+.din-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.din-brand h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--vfd-amber);
+  text-shadow:
+    0 1px 0 #000000,
+    0 0 6px rgba(240, 196, 70, 0.28);
+}
+
+.din-model-code {
+  font-family: var(--font-display);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--vfd-green);
+  padding: 0.1rem 0.38rem;
+  border-radius: 1px;
+  background: #000000;
+  border-top: 1px solid #090a10;
+  border-left: 1px solid #090a10;
+  border-right: 1px solid #5b6587;
+  border-bottom: 1px solid #5b6587;
+  text-shadow: 0 0 4px rgba(0, 255, 0, 0.3);
+}
+
+/* Mode Selector Bar & Tactile Winamp 3D Beveled Keys */
+
+.din-mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.45rem;
+  background: linear-gradient(180deg, var(--chassis-panel) 0%, var(--chassis-dark) 100%);
+  border-top: 1px solid #6e7899;
+  border-left: 1px solid #6e7899;
+  border-right: 1px solid #0b0d14;
+  border-bottom: 2px solid #0b0d14;
+  box-shadow: 0 1px 0 rgba(110, 120, 153, 0.25);
+}
+
+.din-mode-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border-radius: 1px;
+  background: #0f121d;
+  border-top: 1px solid #07080d;
+  border-left: 1px solid #07080d;
+  border-right: 1px solid #4d5678;
+  border-bottom: 1px solid #4d5678;
+}
+
+.din-key {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 28px;
+  padding: 0.28rem 0.7rem;
+  border-radius: 1px;
+  border-top: 1px solid #8e98ba;
+  border-left: 1px solid #8e98ba;
+  border-right: 1px solid #10131e;
+  border-bottom: 1px solid #10131e;
+  background: linear-gradient(180deg, #5c6585 0%, #3d445f 52%, #2c3148 100%);
+  color: #eef2ff;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 0 #090b12;
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.14),
+    inset -1px -1px 0 rgba(0, 0, 0, 0.35);
+  transition:
+    background 90ms ease,
+    border-color 90ms ease,
+    color 90ms ease,
+    box-shadow 90ms ease;
+}
+
+.din-key:hover:not(:disabled) {
+  background: linear-gradient(180deg, #6b7599 0%, #485070 52%, #343a54 100%);
+  color: #ffffff;
+}
+
+.din-key:active:not(:disabled) {
+  border-top-color: #10131e;
+  border-left-color: #10131e;
+  border-right-color: #8e98ba;
+  border-bottom-color: #8e98ba;
+  background: linear-gradient(180deg, #272c40 0%, #353b54 100%);
+  transform: translateY(1px);
+  box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.75);
+}
+
+.din-key:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.din-key--active,
+.din-key[aria-selected='true'],
+.din-key[aria-pressed='true'] {
+  padding-top: 0.38rem;
+  border-top-color: #0b0d14;
+  border-left-color: #0b0d14;
+  border-right-color: #6e7899;
+  border-bottom-color: #6e7899;
+  background: linear-gradient(180deg, #161926 0%, #23283d 100%);
+  color: var(--vfd-green);
+  text-shadow: 0 0 4px rgba(0, 255, 0, 0.4);
+  box-shadow: inset 1px 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+.din-key--active::before,
+.din-key[aria-selected='true']::before,
+.din-key[aria-pressed='true']::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 14px;
+  height: 2px;
+  background: var(--vfd-green);
+  box-shadow: 0 0 5px var(--vfd-green);
+}
+
+.din-key--accent {
+  border-top-color: var(--winamp-title-gold);
+  border-left-color: var(--winamp-title-gold);
+  border-right-color: #10131e;
+  border-bottom-color: #10131e;
+  background: linear-gradient(180deg, #6e5a24 0%, #4d3e16 52%, #382c0e 100%);
+  color: #ffe599;
+}
+
+.din-key--accent:hover:not(:disabled) {
+  background: linear-gradient(180deg, #826a2a 0%, #5c4a1a 52%, #443511 100%);
+  color: #fff2c2;
+}
+
+.din-key--danger {
+  border-top-color: #b84a54;
+  border-left-color: #b84a54;
+  border-right-color: #10131e;
+  border-bottom-color: #10131e;
+  background: linear-gradient(180deg, #69262d 0%, #4a191f 52%, #331014 100%);
+  color: #ffb8bd;
+}
+
+.din-key--danger:hover:not(:disabled) {
+  background: linear-gradient(180deg, #7d2e36 0%, #591f26 52%, #3e1419 100%);
+  color: #ffd6d9;
+}
+
+.din-key--sm {
+  min-height: 24px;
+  padding: 0.2rem 0.52rem;
+  font-size: 0.675rem;
+  letter-spacing: 0.07em;
+}
+
+.din-key--sm.din-key--active,
+.din-key--sm[aria-selected='true'],
+.din-key--sm[aria-pressed='true'] {
+  padding-top: 0.3rem;
+}
+
+.din-key--sm.din-key--active::before,
+.din-key--sm[aria-selected='true']::before,
+.din-key--sm[aria-pressed='true']::before {
+  width: 11px;
+}
+
+/* Pitch-Black Recessed Winamp LCD / VFD Status Strip */
+
+.vfd-tube {
+  position: relative;
+  overflow: hidden;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0;
+  background-color: var(--vfd-bg);
+  background-image:
+    radial-gradient(ellipse at 20% 0%, rgba(0, 255, 0, 0.05), transparent 55%),
+    radial-gradient(ellipse at 85% 100%, rgba(240, 196, 70, 0.05), transparent 55%);
+  border-top: 2px solid #090a10;
+  border-left: 2px solid #090a10;
+  border-right: 2px solid #5b6587;
+  border-bottom: 2px solid #5b6587;
+  box-shadow:
+    inset 1px 1px 0 #05060a,
+    inset -1px -1px 0 #3a405c;
+}
+
+.vfd-tube::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.028) 0px,
+    rgba(255, 255, 255, 0.028) 1px,
+    transparent 1px,
+    transparent 2px
+  );
+}
+
+.vfd-grid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.55rem 0.75rem;
+  align-items: start;
+}
+
+.vfd-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.vfd-label {
+  font-family: var(--font-display);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--vfd-amber);
+}
+
+.vfd-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--vfd-green);
+  word-break: break-word;
+}
+
+.vfd-value--amber {
+  color: var(--vfd-amber);
+  text-shadow: 0 0 4px var(--vfd-amber-glow);
+}
+
+.vfd-value--green {
+  color: var(--vfd-green);
+  text-shadow: 0 0 4px rgba(0, 255, 0, 0.35);
+}
+
+.vfd-value--muted {
+  color: var(--lcd-muted);
+}
+
+.vfd-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid #1e2438;
+}
+
+.vfd-fault {
+  position: relative;
+  z-index: 1;
+  margin-top: 0.5rem;
+  padding: 0.4rem 0.55rem;
+  border-radius: 1px;
+  background: #24090c;
+  border: 1px solid var(--vfd-red);
+  color: #ff99a2;
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+}
+
+/* Status LEDs & Crisp Pixel Badges */
+
+.led {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+  border-radius: 1px;
+  border: 1px solid #05060a;
+}
+
+.led--online {
+  background: var(--vfd-green);
+  box-shadow:
+    0 0 6px var(--vfd-green-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.led--scanning {
+  background: var(--vfd-amber);
+  box-shadow:
+    0 0 6px var(--vfd-amber-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  animation: din-led-blink 1s ease-in-out infinite;
+}
+
+.led--fault {
+  background: var(--vfd-red);
+  box-shadow:
+    0 0 6px var(--vfd-red-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.led--off {
+  background: #2a3045;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+.din-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.36rem;
+  border-radius: 1px;
+  border: 1px solid var(--bezel-metal);
+  background: #0d1018;
+  font-family: var(--font-display);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--silkscreen);
+}
+
+.din-badge--amber {
+  border-color: var(--winamp-title-gold);
+  background: #1a1506;
+  color: var(--vfd-amber);
+}
+
+.din-badge--green {
+  border-color: #1d7a1d;
+  background: #051c05;
+  color: var(--vfd-green);
+}
+
+.din-badge--muted {
+  border-color: #3a405c;
+  background: #121521;
+  color: var(--silkscreen-muted);
+}
+
+/* Auth / Connection Toolbar Bay & Recessed Green-on-Black Inputs */
+
+.din-bay {
+  padding: 0.65rem 0.75rem;
+  border-radius: 0;
+  background: linear-gradient(180deg, var(--chassis-panel) 0%, var(--chassis-dark) 100%);
+  border-top: 1px solid #6e7899;
+  border-left: 1px solid #6e7899;
+  border-right: 1px solid #0b0d14;
+  border-bottom: 2px solid #0b0d14;
+  box-shadow:
+    inset 1px 1px 0 rgba(123, 133, 168, 0.16),
+    0 1px 0 rgba(110, 120, 153, 0.25);
+}
+
+.din-bay-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.55rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid #0b0d14;
+  box-shadow: 0 1px 0 rgba(110, 120, 153, 0.22);
+}
+
+.din-bay-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.55rem;
+  align-items: end;
+}
+
+.din-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.din-field label,
+.din-field > span {
+  font-family: var(--font-display);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--silkscreen);
+}
+
+.din-input {
+  width: 100%;
+  min-height: 30px;
+  padding: 0.3rem 0.5rem;
+  border-radius: 0;
+  border-top: 1px solid #090a10;
+  border-left: 1px solid #090a10;
+  border-right: 1px solid #5b6587;
+  border-bottom: 1px solid #5b6587;
+  background-color: var(--vfd-bg);
+  color: var(--vfd-green);
+  caret-color: var(--vfd-green);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  box-shadow: inset 1px 1px 3px rgba(0, 0, 0, 0.9);
+  transition: border-color 90ms ease, box-shadow 90ms ease;
+}
+
+.din-input::placeholder {
+  color: var(--lcd-muted);
+  opacity: 0.7;
+}
+
+.din-input:focus {
+  border-color: var(--vfd-amber);
+  box-shadow:
+    inset 1px 1px 3px rgba(0, 0, 0, 0.9),
+    0 0 0 1px rgba(240, 196, 70, 0.45);
+}
+
+.din-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.din-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.16rem;
+  border-radius: 1px;
+  background: #0d0f18;
+  border-top: 1px solid #07080d;
+  border-left: 1px solid #07080d;
+  border-right: 1px solid #4d5678;
+  border-bottom: 1px solid #4d5678;
+}
+
+.din-alert {
+  margin-top: 0.55rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 1px;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.din-alert--error {
+  border: 1px solid var(--vfd-red);
+  background: #24090c;
+  color: #ffc2c7;
+}
+
+.din-alert--ok {
+  border: 1px solid #1d7a1d;
+  background: #051c05;
+  color: var(--vfd-green);
+}
+
+.din-hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.74rem;
+  color: var(--silkscreen-muted);
+}
+
+/* Winamp Playlist Editor Viewport, Deck Transport Bay & Inspector Window */
+
+.lcd-viewport {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 210px;
+  padding: 0.75rem;
+  border-radius: 0;
+  background-color: var(--lcd-bg);
+  color: var(--lcd-text);
+  border-top: 2px solid #090a10;
+  border-left: 2px solid #090a10;
+  border-right: 2px solid #5b6587;
+  border-bottom: 2px solid #5b6587;
+  box-shadow:
+    inset 1px 1px 0 #05060a,
+    inset -1px -1px 0 #3a405c;
+  scrollbar-color: #4d5678 #070a10;
+  scrollbar-width: thin;
+}
+
+.lcd-viewport::-webkit-scrollbar,
+.din-inspector-drawer::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+.lcd-viewport::-webkit-scrollbar-track,
+.din-inspector-drawer::-webkit-scrollbar-track {
+  background: #070a10;
+  border-left: 1px solid #282c42;
+}
+
+.lcd-viewport::-webkit-scrollbar-thumb,
+.din-inspector-drawer::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #5c6585 0%, #3a405c 100%);
+  border-top: 1px solid #8e98ba;
+  border-left: 1px solid #8e98ba;
+  border-right: 1px solid #0b0d14;
+  border-bottom: 1px solid #0b0d14;
+}
+
+.lcd-tabpanel {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.lcd-placeholder {
+  padding: 1.125rem 0.875rem;
+  border-radius: 0;
+  border: 1px solid #242a40;
+  background: var(--lcd-surface);
+  color: var(--lcd-text);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+}
+
+.lcd-placeholder .din-hint {
+  color: var(--lcd-muted);
+}
+
+.din-deck-bay {
+  padding: 0.55rem 0.75rem;
+  border-radius: 0;
+  background: linear-gradient(180deg, var(--chassis-panel) 0%, var(--chassis-dark) 100%);
+  border-top: 1px solid #6e7899;
+  border-left: 1px solid #6e7899;
+  border-right: 1px solid #0b0d14;
+  border-bottom: 2px solid #0b0d14;
+  box-shadow:
+    inset 1px 1px 0 rgba(123, 133, 168, 0.16),
+    0 1px 0 rgba(110, 120, 153, 0.25);
+}
+
+.din-deck-bay .vfd-actions,
+.din-inspector-drawer .vfd-actions {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.din-inspector-drawer {
+  padding: 0.65rem 0.75rem;
+  border-radius: 0;
+  background: var(--lcd-bg);
+  color: var(--lcd-text);
+  border-top: 2px solid #090a10;
+  border-left: 2px solid #090a10;
+  border-right: 2px solid #5b6587;
+  border-bottom: 2px solid #5b6587;
+  box-shadow:
+    inset 1px 1px 0 #05060a,
+    inset -1px -1px 0 #3a405c;
+  max-height: 420px;
+  overflow: auto;
+  scrollbar-color: #4d5678 #070a10;
+  scrollbar-width: thin;
+}
+
+/* Winamp 2.x Server Connection Modal Dialog */
+
+.din-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(8, 10, 16, 0.78);
+}
+
+.din-modal {
+  width: 100%;
+  max-width: 680px;
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0.35rem;
+  border-radius: 0;
+  background-color: var(--chassis-dark);
+  background-image: linear-gradient(180deg, var(--chassis-panel) 0%, var(--chassis-dark) 100%);
+  border-top: 2px solid #8e98ba;
+  border-left: 2px solid #8e98ba;
+  border-right: 2px solid #0b0d14;
+  border-bottom: 2px solid #0b0d14;
+  box-shadow:
+    inset 1px 1px 0 rgba(123, 133, 168, 0.28),
+    0 18px 42px rgba(0, 0, 0, 0.9);
+}
+
+.din-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.28rem 0.45rem;
+  margin-bottom: 0.35rem;
+  background-color: #1a1e2e;
+  background-image:
+    repeating-linear-gradient(
+      180deg,
+      rgba(240, 196, 70, 0.34) 0px,
+      rgba(240, 196, 70, 0.34) 1px,
+      rgba(13, 15, 24, 0.88) 1px,
+      rgba(13, 15, 24, 0.88) 3px
+    ),
+    linear-gradient(180deg, #2b314a 0%, #171a29 100%);
+  border-top: 1px solid var(--bezel-highlight);
+  border-left: 1px solid var(--bezel-highlight);
+  border-right: 1px solid var(--bezel-shadow);
+  border-bottom: 2px solid var(--bezel-shadow);
+}
+
+.din-modal-title {
+  padding: 0.08rem 0.45rem;
+  background: linear-gradient(180deg, #2d324b 0%, #1b1f30 100%);
+  border-top: 1px solid #6e7899;
+  border-left: 1px solid #6e7899;
+  border-right: 1px solid #0b0d14;
+  border-bottom: 1px solid #0b0d14;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--vfd-amber);
+  text-shadow: 0 1px 0 #000000;
+}
+
+.din-modal .din-bay {
+  padding: 0.5rem 0.45rem 0.45rem;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+/* Reduced Motion Override */
+
+@media (prefers-reduced-motion: reduce) {
+  .led--scanning {
+    animation: none;
+    opacity: 1;
+  }
+
+  .din-key:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* Responsive Breakpoints */
+
+@media (max-width: 900px) {
+  .vfd-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .din-stage {
+    padding: 0;
+  }
+
+  .din-chassis {
+    padding: 0.4rem;
+    gap: 0.45rem;
+  }
+
+  .vfd-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .din-bay-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .din-mode-bar {
+    align-items: stretch;
+  }
+
+  .din-mode-group {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .din-mode-group .din-key {
+    flex: 1 1 0;
+  }
+}
