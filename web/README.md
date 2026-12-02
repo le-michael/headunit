@@ -61,12 +61,51 @@ To connect to Headunit, you need a provisioned user (and optionally an API key f
 
 - **Server Connection Modal:** Supports unauthenticated server probing (`getOpenSubsonicExtensions`) plus API Key and Salted MD5 authentication, verifying credentials via OpenSubsonic before persisting session state in `sessionStorage`.
 - **Server & Scan Status VFD:** On-connect, manual refresh (`Refresh Scan`), and optional 5-second `Auto-Poll` VFD readout displaying server identity/version, OpenSubsonic extensions, authenticated user roles, indexed track count, and library scan status.
+- **Pluggable Audio Visualizer Panel:** Compact Winamp 2.x canvas bay docked between the status strip and the Library/Search/Queue mode bar, driven by Web Audio `AnalyserNode` sampling of `<audio>` playback. Ships with three built-in Winamp presets (`Spectrum Bars`, `Oscilloscope`, and `Mirror VU Bars`), supports switching via the preset dropdown or clicking/pressing `Enter`/`Space` on the canvas, provides a `Hide`/`Show` collapse toggle, and falls back to static baseline rendering when `prefers-reduced-motion: reduce` is active.
 - **ID3 Library Browser:** Explore artists (`getArtists`/`getArtist`), paginated album lists (`getAlbumList2`), album tracklists (`getAlbum`), and music folders (`getMusicFolders`) with playback, queuing, and `getSong` metadata inspection (cover art is intentionally omitted in Headunit MVP, where `getCoverArt` is a compatibility stub returning error `70`).
 - **Search (`search3`) & Bulk Sync:** Multi-category OpenSubsonic search across artists, albums, and songs with editable count/offset pagination and a one-click `Bulk Sync (query="")` action.
 - **Audio Deck & Queue:** Retro Winamp 2.x audio deck with HTML5 `<audio>` playback against `/rest/stream`, browser byte-range seeking, playback queue management, and `Range: bytes=0-1023` probe diagnosis for Subsonic, codec, or HTTP stream errors.
 - **Collapsible API Inspector:**
   - **Traffic Log:** Live `TelemetryStore` subscription displaying recent API requests, HTTP/Subsonic status badges, redacted URL/headers/body, pretty-printed JSON/XML responses (with byte summaries for binary payloads), `Clear Log`, and redacted `Copy curl`.
   - **Endpoint Prober:** Interactive prober covering all 14 implemented OpenSubsonic endpoints, 5 compatibility stubs, and 4 edge-case presets with editable parameters, format selection (`json`/`xml`/`none`), `.view` suffix and auth toggles, `Range` header support, and method selection (`GET`/`POST`/`HEAD`).
+
+### Custom Visualizer Plugins
+
+Custom renderers implement the `VisualizerPlugin` interface exported from `web/src/visualizers/types.ts`:
+
+```ts
+export interface VisualizerPlugin {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  render(ctx: CanvasRenderingContext2D, frame: VisualizerFrame): void;
+  reset?(): void;
+}
+```
+
+Register a custom plugin on a `createVisualizerRegistry()` instance from `web/src/visualizers/registry.ts` and pass it to `App.vue` via the `visualizerRegistry` prop:
+
+```ts
+import { createApp } from 'vue';
+import App from './App.vue';
+import { createVisualizerRegistry } from './visualizers/registry';
+
+const visualizerRegistry = createVisualizerRegistry();
+visualizerRegistry.register({
+  id: 'pulse-bar',
+  name: 'Pulse Bar',
+  description: 'Minimal Winamp-green bass bar',
+  render(ctx, { width, height, frequencyData, isPlaying }) {
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, width, height);
+    const level = isPlaying && frequencyData.length > 0 ? frequencyData[0] / 255 : 0;
+    ctx.fillStyle = '#00ff00';
+    ctx.fillRect(0, height - 6, Math.round(width * level), 4);
+  },
+});
+
+createApp(App, { visualizerRegistry }).mount('#app');
+```
 
 ---
 

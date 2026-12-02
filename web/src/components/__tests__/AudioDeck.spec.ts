@@ -596,6 +596,37 @@ describe('AudioDeck', () => {
       player.dispose();
     }
   });
+
+  it('emits audio-element with its mounted HTMLAudioElement on mount and null on unmount', () => {
+    const { connection, player } = createConnectedContext();
+    const receivedElements: Array<HTMLAudioElement | null> = [];
+    const wrapper = mount(AudioDeck, {
+      props: {
+        connection,
+        player,
+        'onAudio-element': (element: HTMLAudioElement | null) => {
+          receivedElements.push(element);
+        },
+      },
+    });
+    let isUnmounted = false;
+
+    try {
+      const audioEl = wrapper.get('audio').element;
+      expect(audioEl).toBeInstanceOf(HTMLAudioElement);
+      expect(wrapper.emitted('audio-element')).toEqual([[audioEl]]);
+      expect(receivedElements).toEqual([audioEl]);
+
+      wrapper.unmount();
+      isUnmounted = true;
+      expect(receivedElements).toEqual([audioEl, null]);
+    } finally {
+      if (!isUnmounted) {
+        wrapper.unmount();
+      }
+      player.dispose();
+    }
+  });
 });
 
 describe('QueuePanel', () => {
