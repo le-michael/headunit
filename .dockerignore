@@ -9,3 +9,4 @@
 scripts/*
 !scripts/entrypoint.sh
 e2e
+web
