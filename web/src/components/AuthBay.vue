@@ -49,6 +49,37 @@ const errorMessage = ref<string | null>(null);
 
 const busy = computed<boolean>(() => probing.value || connecting.value);
 
+let generation = 0;
+let isUnmounted = false;
+const activeControllers = new Set<AbortController>();
+
+function createRequestController(): AbortController {
+  const controller = new AbortController();
+  activeControllers.add(controller);
+  return controller;
+}
+
+function abortActiveRequests(): void {
+  for (const controller of activeControllers) {
+    controller.abort();
+  }
+  activeControllers.clear();
+}
+
+function isStale(myGeneration: number, signal: AbortSignal): boolean {
+  return isUnmounted || myGeneration !== generation || signal.aborted;
+}
+
+function isAbortError(err: unknown, signal: AbortSignal): boolean {
+  if (signal.aborted) {
+    return true;
+  }
+  return (
+    (err instanceof DOMException && err.name === 'AbortError') ||
+    (err instanceof Error && err.name === 'AbortError')
+  );
+}
+
 const connectedAuthSummary = computed<string>(() => {
   const currentAuth = connection.auth.value;
   if (currentAuth === null) {
@@ -61,6 +92,10 @@ const connectedAuthSummary = computed<string>(() => {
 });
 
 const unsubscribeDisconnect = connection.onDisconnect(() => {
+  generation += 1;
+  abortActiveRequests();
+  probing.value = false;
+  connecting.value = false;
   apiKey.value = '';
   password.value = '';
   errorMessage.value = null;
@@ -68,6 +103,9 @@ const unsubscribeDisconnect = connection.onDisconnect(() => {
 });
 
 onUnmounted(() => {
+  isUnmounted = true;
+  generation += 1;
+  abortActiveRequests();
   unsubscribeDisconnect();
 });
 
@@ -157,6 +195,11 @@ async function handleProbe(): Promise<void> {
     return;
   }
 
+  const myGeneration = ++generation;
+  abortActiveRequests();
+  const controller = createRequestController();
+  const { signal } = controller;
+
   serverUrlInput.value = validation.serverUrl;
   probing.value = true;
 
@@ -165,7 +208,12 @@ async function handleProbe(): Promise<void> {
       serverUrl: validation.serverUrl,
       auth: null,
     });
-    const extensions = await candidateClient.getOpenSubsonicExtensions();
+    const extensions = await candidateClient.getOpenSubsonicExtensions({
+      signal,
+    });
+    if (isStale(myGeneration, signal)) {
+      return;
+    }
     const result: ServerProbeResult = {
       serverUrl: validation.serverUrl,
       extensions,
@@ -173,10 +221,16 @@ async function handleProbe(): Promise<void> {
     probedResult.value = result;
     emit('probed', result);
   } catch (err) {
+    if (isStale(myGeneration, signal) || isAbortError(err, signal)) {
+      return;
+    }
     probedResult.value = null;
     errorMessage.value = formatAuthError(err, validation.serverUrl);
   } finally {
-    probing.value = false;
+    activeControllers.delete(controller);
+    if (!isUnmounted && myGeneration === generation) {
+      probing.value = false;
+    }
   }
 }
 
@@ -213,6 +267,11 @@ async function handleConnect(): Promise<void> {
     };
   }
 
+  const myGeneration = ++generation;
+  abortActiveRequests();
+  const controller = createRequestController();
+  const { signal } = controller;
+
   serverUrlInput.value = validation.serverUrl;
   connecting.value = true;
 
@@ -221,12 +280,21 @@ async function handleConnect(): Promise<void> {
       serverUrl: validation.serverUrl,
       auth: candidateAuth,
     });
-    const server = await candidateClient.ping();
-    const user = await candidateClient.getUser();
+    const server = await candidateClient.ping({ signal });
+    if (isStale(myGeneration, signal)) {
+      return;
+    }
+    const user = await candidateClient.getUser(undefined, { signal });
+    if (isStale(myGeneration, signal)) {
+      return;
+    }
     const tokenInfo =
       candidateAuth.mode === 'apiKey'
-        ? await candidateClient.tokenInfo()
+        ? await candidateClient.tokenInfo({ signal })
         : null;
+    if (isStale(myGeneration, signal)) {
+      return;
+    }
 
     connection.connect({
       serverUrl: validation.serverUrl,
@@ -239,18 +307,20 @@ async function handleConnect(): Promise<void> {
       tokenInfo,
     });
   } catch (err) {
+    if (isStale(myGeneration, signal) || isAbortError(err, signal)) {
+      return;
+    }
     errorMessage.value = formatAuthError(err, validation.serverUrl);
   } finally {
-    connecting.value = false;
+    activeControllers.delete(controller);
+    if (!isUnmounted && myGeneration === generation) {
+      connecting.value = false;
+    }
   }
 }
 
 function handleDisconnect(): void {
   connection.disconnect();
-  apiKey.value = '';
-  password.value = '';
-  errorMessage.value = null;
-  probedResult.value = null;
   emit('disconnected');
 }
 </script>

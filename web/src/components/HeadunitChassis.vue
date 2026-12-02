@@ -75,19 +75,19 @@ async function onTabKeydown(event: KeyboardEvent, index: number): Promise<void> 
       <header class="din-header">
         <div class="din-brand">
           <h1>Headunit</h1>
-          <span class="din-model-code">HU-9000 VFD // OPENSUBSONIC</span>
         </div>
-        <span
-          class="din-badge"
-          :class="connected ? 'din-badge--green' : 'din-badge--muted'"
-        >
-          {{ connected ? 'LINK' : 'STANDBY' }}
-        </span>
+        <div class="din-header-actions">
+          <slot name="header-actions" />
+          <span
+            class="din-badge"
+            :class="connected ? 'din-badge--green' : 'din-badge--muted'"
+          >
+            {{ connected ? 'ONLINE' : 'OFFLINE' }}
+          </span>
+        </div>
       </header>
 
       <slot name="status-vfd" />
-
-      <slot name="auth-bay" />
 
       <div class="din-mode-bar">
         <div class="din-mode-group" role="tablist" aria-label="Deck modes">

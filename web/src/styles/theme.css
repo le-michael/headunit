@@ -1,42 +1,46 @@
 /*
- * Headunit 90s Car Stereo / DIN VFD Design Tokens & Base Styles
+ * Headunit Classic Winamp 2.x Design Tokens & Base Styles
  * Strictly offline system/web-safe font stacks (no external network requests).
  */
 
 :root {
   color-scheme: dark;
 
-  /* DIN Chassis & Brushed Aluminum Surfaces */
-  --chassis-bg: #181c22;
-  --chassis-dark: #0e1116;
-  --chassis-panel: #21262e;
-  --bezel-metal: #2d333d;
-  --bezel-highlight: rgba(255, 255, 255, 0.14);
-  --bezel-shadow: rgba(0, 0, 0, 0.72);
+  /* Desktop Backdrop & Winamp 2.x Steel-Slate Window Chrome */
+  --chassis-bg: #11131a;
+  --chassis-dark: #1d2030;
+  --chassis-panel: #282c42;
+  --bezel-metal: #3a405c;
+  --bezel-highlight: #7b85a8;
+  --bezel-shadow: #0d0f18;
 
   /* Silkscreen Faceplate Typography */
-  --silkscreen: #e6ecf2;
-  --silkscreen-muted: #98a4b3;
+  --silkscreen: #d9e0f2;
+  --silkscreen-muted: #8f9bb8;
 
-  /* Vacuum Fluorescent Display (VFD) Phosphors */
-  --vfd-bg: #070b0d;
-  --vfd-glass-border: #2c353f;
-  --vfd-amber: #ffb020;
-  --vfd-amber-dim: #7a5210;
-  --vfd-amber-glow: rgba(255, 176, 32, 0.42);
-  --vfd-green: #38f288;
-  --vfd-green-dim: #18643a;
-  --vfd-green-glow: rgba(56, 242, 136, 0.36);
-  --vfd-red: #ff4d5a;
-  --vfd-red-dim: #6e1c24;
-  --vfd-red-glow: rgba(255, 77, 90, 0.4);
+  /* Classic Winamp Recessed LCD & VFD Readouts */
+  --vfd-bg: #000000;
+  --vfd-glass-border: #4d5678;
+  --vfd-amber: #f0c446;
+  --vfd-amber-dim: #7a621c;
+  --vfd-amber-glow: rgba(240, 196, 70, 0.36);
+  --vfd-green: #00ff00;
+  --vfd-green-dim: #0c5e0c;
+  --vfd-green-glow: rgba(0, 255, 0, 0.35);
+  --vfd-red: #ff3333;
+  --vfd-red-dim: #6e1616;
+  --vfd-red-glow: rgba(255, 51, 51, 0.42);
 
-  /* Recessed Dot-Matrix LCD Viewport */
-  --lcd-bg: #0b1016;
-  --lcd-surface: #121922;
-  --lcd-border: #283342;
-  --lcd-text: #dce5ef;
-  --lcd-muted: #8b9bb0;
+  /* Classic Winamp Playlist Editor Viewport */
+  --lcd-bg: #000000;
+  --lcd-surface: #070a10;
+  --lcd-border: #4d5678;
+  --lcd-text: #00e600;
+  --lcd-muted: #55a855;
+
+  /* Classic Winamp Accent Helper Tokens */
+  --winamp-selection: #0000c6;
+  --winamp-title-gold: #c9a43b;
 
   /* Offline System & Web-Safe Font Stacks */
   --font-display: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', 'Roboto Mono',
@@ -56,21 +60,28 @@ body {
   margin: 0;
   padding: 0;
   min-height: 100%;
-  background-color: var(--chassis-dark);
+  background-color: var(--chassis-bg);
   background-image:
-    radial-gradient(circle at 50% 0%, rgba(255, 176, 32, 0.06), transparent 52%),
+    radial-gradient(circle at 50% 0%, rgba(240, 196, 70, 0.05), transparent 55%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.014) 0px,
+      rgba(255, 255, 255, 0.014) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
     repeating-linear-gradient(
       90deg,
       rgba(255, 255, 255, 0.014) 0px,
       rgba(255, 255, 255, 0.014) 1px,
       transparent 1px,
-      transparent 3px
+      transparent 4px
     ),
-    linear-gradient(180deg, #11151b 0%, #090b0f 100%);
+    linear-gradient(180deg, #131620 0%, var(--chassis-bg) 45%, #0b0d13 100%);
   color: var(--silkscreen);
   font-family: var(--font-ui);
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: 13px;
+  line-height: 1.4;
   -webkit-font-smoothing: antialiased;
 }
 

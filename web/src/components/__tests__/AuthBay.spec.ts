@@ -396,4 +396,50 @@ describe('AuthBay', () => {
     expect(alert.text()).not.toContain('Network or CORS error');
     expect(connection.isConnected.value).toBe(false);
   });
+
+  it('aborts in-flight Connect requests on unmount and never persists credentials if fetch resolves afterward', async () => {
+    const storage = createMemoryStorage();
+    const requestedPaths: string[] = [];
+    const capturedSignals: Array<AbortSignal | undefined> = [];
+    let resolvePing!: (response: Response) => void;
+
+    const deferredFetch: typeof globalThis.fetch = (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      requestedPaths.push(new URL(url).pathname);
+      capturedSignals.push(init?.signal ?? undefined);
+      return new Promise<Response>((resolve) => {
+        resolvePing = resolve;
+      });
+    };
+
+    const connection = createConnectionStore({
+      storage,
+      fetch: deferredFetch,
+    });
+
+    const wrapper = mount(AuthBay, {
+      props: { connection },
+    });
+
+    await wrapper.get('#auth-server-url').setValue('http://localhost:4533');
+    await wrapper.get('#auth-api-key').setValue('in-flight-secret-key');
+    await wrapper.get('form').trigger('submit');
+
+    expect(requestedPaths).toEqual(['/rest/ping']);
+    expect(capturedSignals[0]).toBeDefined();
+    expect(capturedSignals[0]?.aborted).toBe(false);
+
+    wrapper.unmount();
+
+    expect(capturedSignals[0]?.aborted).toBe(true);
+
+    // Even if the underlying fetch resolves after unmount, stale guards prevent committing credentials.
+    resolvePing(makeJsonResponse(makeSubsonicOkEnvelope()));
+    await flushPromises();
+
+    expect(requestedPaths).toEqual(['/rest/ping']);
+    expect(connection.isConnected.value).toBe(false);
+    expect(storage.getItem(CONNECTION_STORAGE_KEY)).toBeNull();
+    expect(wrapper.emitted('connected')).toBeUndefined();
+  });
 });
