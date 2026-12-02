@@ -3,3 +3,6 @@
 *.db-wal
 *.db-shm
 /headunit
+web/node_modules/
+web/dist/
+web/coverage/
