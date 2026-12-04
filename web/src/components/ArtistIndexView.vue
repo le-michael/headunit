@@ -317,7 +317,7 @@ onUnmounted(() => {
             class="din-key din-key--sm"
             @click="emit('clear-artist')"
           >
-            Back to Artists
+            Back to Albums
           </button>
           <span class="vfd-label">
             {{ artistDetail?.name ?? props.selectedArtistId }}

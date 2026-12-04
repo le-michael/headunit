@@ -839,6 +839,10 @@
   min-height: 0;
 }
 
+.lib-panel--fill {
+  flex: 1 1 auto;
+}
+
 .lib-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -861,43 +865,6 @@
   font-family: var(--font-display);
   font-size: 0.72rem;
   color: var(--silkscreen-muted);
-}
-
-.lib-breadcrumb-btn {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  padding: 0.14rem 0.45rem;
-  border-radius: 0;
-  border-top: 1px solid #6e7899;
-  border-left: 1px solid #6e7899;
-  border-right: 1px solid #0b0d14;
-  border-bottom: 1px solid #0b0d14;
-  background: linear-gradient(180deg, #353b54 0%, #1d2030 100%);
-  color: var(--vfd-amber);
-  font-family: var(--font-display);
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  text-shadow: 0 1px 0 #000000;
-}
-
-.lib-breadcrumb-btn:hover:not(:disabled) {
-  background: linear-gradient(180deg, #444c6c 0%, #272c42 100%);
-  color: #ffe599;
-}
-
-.lib-breadcrumb-btn:active:not(:disabled) {
-  border-top-color: #0b0d14;
-  border-left-color: #0b0d14;
-  border-right-color: #6e7899;
-  border-bottom-color: #6e7899;
-}
-
-.lib-breadcrumb-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
 }
 
 .lib-alpha-bar {
@@ -1008,6 +975,57 @@
   color: #ffffff;
 }
 
+.lib-row--interactive {
+  padding: 0;
+}
+
+.lib-row-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.75rem;
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.lib-row-btn:hover {
+  background: #0d1224;
+}
+
+.lib-row-btn:active {
+  background: var(--winamp-selection);
+  color: #ffffff;
+}
+
+.lib-row-btn:active .lib-row-title {
+  color: #ffffff;
+}
+
+.lib-row-btn:active .lib-row-meta {
+  color: var(--silkscreen);
+}
+
+.lib-row-btn:focus-visible {
+  outline: 2px solid var(--vfd-amber);
+  outline-offset: -2px;
+  background: #0d1224;
+}
+
+.lib-row--empty {
+  pointer-events: none;
+  user-select: none;
+}
+
+.lib-row--empty:hover {
+  background: var(--lcd-bg);
+}
+
 .lib-row-main {
   display: flex;
   flex-direction: column;
@@ -1050,6 +1068,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  margin-top: auto;
   padding: 0.35rem 0.45rem;
   background: linear-gradient(180deg, var(--chassis-panel) 0%, var(--chassis-dark) 100%);
   border-top: 1px solid #6e7899;

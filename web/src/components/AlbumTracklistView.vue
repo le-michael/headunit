@@ -14,7 +14,6 @@ interface Props {
 const props = defineProps<Props>();
 
 const emit = defineEmits<{
-  (e: 'select-artist', payload: { id: string; name: string }): void;
   (e: 'inspect-song', songId: string): void;
   (e: 'back'): void;
 }>();
@@ -38,6 +37,9 @@ const albumMetaSummary = computed<string>(() => {
     return '';
   }
   const parts: string[] = [];
+  if (album.artist) {
+    parts.push(album.artist);
+  }
   if (album.year !== undefined) {
     parts.push(String(album.year));
   }
@@ -144,16 +146,6 @@ function enqueueAlbum(): void {
   playerStore.enqueue(songs.value);
 }
 
-function selectArtist(): void {
-  if (!albumDetail.value) {
-    return;
-  }
-  emit('select-artist', {
-    id: albumDetail.value.artistId,
-    name: albumDetail.value.artist,
-  });
-}
-
 const unsubscribeDisconnect = store.onDisconnect(() => {
   resetState();
 });
@@ -207,14 +199,6 @@ onUnmounted(() => {
           <span class="vfd-label">
             {{ albumDetail?.name ?? props.albumId }}
           </span>
-          <button
-            v-if="albumDetail"
-            type="button"
-            class="lib-breadcrumb-btn"
-            @click="selectArtist"
-          >
-            {{ albumDetail.artist }}
-          </button>
         </div>
         <span v-if="albumDetail" class="lib-row-meta">
           {{ albumMetaSummary }}
