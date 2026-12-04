@@ -9,10 +9,8 @@ import {
   makeAlbumWithSongs,
   makeArtist,
   makeArtistWithAlbums,
-  makeArtistsIndex,
   makeChild,
   makeJsonResponse,
-  makeMusicFolder,
   makeSubsonicErrorEnvelope,
   makeSubsonicOkEnvelope,
 } from '../../test/fixtures';
@@ -43,7 +41,7 @@ function requestPaths(fake: ReturnType<typeof createFakeFetch>): string[] {
 }
 
 describe('LibraryBrowser', () => {
-  it('renders disconnected standby text and makes zero HTTP requests', async () => {
+  it('renders disconnected standby text with zero HTTP requests and no sub-tab or breadcrumb headers', async () => {
     const fake = createFakeFetch();
     const connection = createConnectionStore({
       storage: createMemoryStorage(),
@@ -63,17 +61,128 @@ describe('LibraryBrowser', () => {
       expect(wrapper.text()).toContain(
         'Connect to an OpenSubsonic server to browse artists, albums, and tracks.',
       );
+      expect(wrapper.find('nav[aria-label="Library breadcrumb"]').exists()).toBe(
+        false,
+      );
+      expect(wrapper.findAll('button')).toHaveLength(0);
     } finally {
       player.dispose();
       wrapper.unmount();
     }
   });
 
-  it('filters artists via A-Z/# jump bar, drills down to album tracks, and updates PlayerStore with zero getCoverArt requests', async () => {
-    const artistB = makeArtist({ id: 'ar_b', name: 'Boards of Canada', albumCount: 1 });
-    const artistS = makeArtist({ id: 'ar_s', name: 'Stereolab', albumCount: 2 });
-    const artistHash = makeArtist({ id: 'ar_h', name: '1991', albumCount: 1 });
+  it('defaults to Albums view on connect with full-row clickable buttons, empty-row padding, and bottom-pinned pager', async () => {
+    const album1 = makeAlbum({
+      id: 'al_1',
+      name: 'Geogaddi',
+      artist: 'Boards of Canada',
+      songCount: 2,
+      duration: 420,
+      year: 2002,
+      genre: 'Electronic',
+    });
+    const album2 = makeAlbum({
+      id: 'al_2',
+      name: 'Dots and Loops',
+      artist: 'Stereolab',
+      songCount: 10,
+      duration: 3900,
+      year: 1997,
+      genre: 'Avant-Pop',
+    });
 
+    const fake = createFakeFetch([
+      makeJsonResponse(
+        makeSubsonicOkEnvelope({
+          albumList2: { album: [album1, album2] },
+        }),
+      ),
+    ]);
+
+    const { connection, player } = createConnectedSetup(fake);
+    const wrapper = mount(LibraryBrowser, {
+      props: { connection, player },
+    });
+    await flushPromises();
+
+    try {
+      expect(requestPaths(fake)).toEqual(['/rest/getAlbumList2']);
+      const reqUrl = new URL(fake.requests[0].url);
+      expect(reqUrl.searchParams.get('type')).toBe('alphabeticalByName');
+      expect(reqUrl.searchParams.get('size')).toBe('20');
+      expect(reqUrl.searchParams.get('offset')).toBe('0');
+
+      expect(wrapper.find('nav[aria-label="Library breadcrumb"]').exists()).toBe(
+        false,
+      );
+      const buttonLabels = wrapper.findAll('button').map((btn) => btn.text());
+      expect(buttonLabels).not.toContain('ARTISTS');
+      expect(buttonLabels).not.toContain('ALBUMS');
+      expect(buttonLabels).not.toContain('FOLDERS');
+      expect(buttonLabels).not.toContain('Open');
+
+      const interactiveRows = wrapper.findAll('.lib-row--interactive');
+      expect(interactiveRows).toHaveLength(2);
+      const rowButtons = wrapper.findAll('button.lib-row-btn');
+      expect(rowButtons).toHaveLength(2);
+      expect(rowButtons[0].attributes('type')).toBe('button');
+      expect(rowButtons[0].text()).toContain('Geogaddi');
+      expect(rowButtons[0].text()).toContain('Boards of Canada');
+      expect(rowButtons[1].text()).toContain('Dots and Loops');
+
+      const emptyRows = wrapper.findAll('.lib-row--empty');
+      expect(emptyRows).toHaveLength(18);
+      expect(emptyRows[0].attributes('aria-hidden')).toBe('true');
+      expect(wrapper.findAll('ul.lib-list > li')).toHaveLength(20);
+
+      const albumsSection = wrapper.get('section[aria-label="Albums browser"]');
+      expect(albumsSection.classes()).toContain('lib-panel--fill');
+      const pager = albumsSection.get('.lib-pager');
+      expect(pager.element.parentElement).toBe(albumsSection.element);
+      expect(pager.text()).toContain('Offset 0 • Showing 2');
+      const nextBtn = pager
+        .findAll('button')
+        .find((btn) => btn.text() === 'Next')!;
+      expect((nextBtn.element as HTMLButtonElement).disabled).toBe(true);
+    } finally {
+      player.dispose();
+      wrapper.unmount();
+    }
+  });
+
+  it('renders No albums found with zero empty-row placeholders when active sort returns 0 albums', async () => {
+    const fake = createFakeFetch([
+      makeJsonResponse(
+        makeSubsonicOkEnvelope({
+          albumList2: { album: [] },
+        }),
+      ),
+    ]);
+
+    const { connection, player } = createConnectedSetup(fake);
+    const wrapper = mount(LibraryBrowser, {
+      props: { connection, player },
+    });
+    await flushPromises();
+
+    try {
+      expect(wrapper.get('.lcd-placeholder').text()).toContain(
+        'No albums found.',
+      );
+      expect(wrapper.findAll('.lib-row--empty')).toHaveLength(0);
+      const pager = wrapper.get('.lib-pager');
+      expect(pager.text()).toContain('Offset 0 • Showing 0');
+      const nextBtn = pager
+        .findAll('button')
+        .find((btn) => btn.text() === 'Next')!;
+      expect((nextBtn.element as HTMLButtonElement).disabled).toBe(true);
+    } finally {
+      player.dispose();
+      wrapper.unmount();
+    }
+  });
+
+  it('opens an album by clicking its full-row button, shows plain artist metadata, updates PlayerStore, and returns to Albums on Back', async () => {
     const album1 = makeAlbum({
       id: 'al_1',
       name: 'Geogaddi',
@@ -113,21 +222,7 @@ describe('LibraryBrowser', () => {
     const fake = createFakeFetch([
       makeJsonResponse(
         makeSubsonicOkEnvelope({
-          artists: makeArtistsIndex({
-            index: [
-              { name: 'B', artist: [artistB] },
-              { name: 'S', artist: [artistS] },
-              { name: '#', artist: [artistHash] },
-            ],
-          }),
-        }),
-      ),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          artist: makeArtistWithAlbums({
-            ...artistB,
-            album: [album1],
-          }),
+          albumList2: { album: [album1] },
         }),
       ),
       makeJsonResponse(
@@ -136,6 +231,11 @@ describe('LibraryBrowser', () => {
             ...album1,
             song: [track1, track2],
           }),
+        }),
+      ),
+      makeJsonResponse(
+        makeSubsonicOkEnvelope({
+          albumList2: { album: [album1] },
         }),
       ),
     ]);
@@ -147,55 +247,17 @@ describe('LibraryBrowser', () => {
     await flushPromises();
 
     try {
-      expect(requestPaths(fake)).toEqual(['/rest/getArtists']);
-      expect(wrapper.text()).toContain('Boards of Canada');
-      expect(wrapper.text()).toContain('Stereolab');
-      expect(wrapper.text()).toContain('1991');
-
-      const jumpBar = wrapper.get('[aria-label="Artist index jump bar"]');
-      const findJumpKey = (label: string) =>
-        jumpBar.findAll('button').find((btn) => btn.text() === label)!;
-
-      expect((findJumpKey('A').element as HTMLButtonElement).disabled).toBe(true);
-      expect((findJumpKey('B').element as HTMLButtonElement).disabled).toBe(false);
-      expect((findJumpKey('S').element as HTMLButtonElement).disabled).toBe(false);
-      expect((findJumpKey('#').element as HTMLButtonElement).disabled).toBe(false);
-
-      await findJumpKey('B').trigger('click');
-      expect(wrapper.text()).toContain('Boards of Canada');
-      expect(wrapper.text()).not.toContain('Stereolab');
-      expect(wrapper.text()).not.toContain('1991');
-
-      await findJumpKey('#').trigger('click');
-      expect(wrapper.text()).toContain('1991');
-      expect(wrapper.text()).not.toContain('Boards of Canada');
-
-      await findJumpKey('B').trigger('click');
-      const openArtistBtn = wrapper
-        .findAll('.lib-row')
-        .find((row) => row.text().includes('Boards of Canada'))!
-        .get('button');
-      await openArtistBtn.trigger('click');
+      await wrapper.get('button.lib-row-btn').trigger('click');
       await flushPromises();
 
-      expect(new URL(fake.requests[1].url).pathname).toBe('/rest/getArtist');
-      expect(new URL(fake.requests[1].url).searchParams.get('id')).toBe('ar_b');
+      expect(new URL(fake.requests[1].url).pathname).toBe('/rest/getAlbum');
+      expect(new URL(fake.requests[1].url).searchParams.get('id')).toBe('al_1');
+      expect(wrapper.find('.lib-breadcrumb-btn').exists()).toBe(false);
 
-      const breadcrumb = wrapper.get('nav[aria-label="Library breadcrumb"]');
-      expect(breadcrumb.text()).toContain('Artists');
-      expect(breadcrumb.text()).toContain('Boards of Canada');
-      expect(wrapper.text()).toContain('Geogaddi');
-
-      const openAlbumBtn = wrapper
-        .findAll('.lib-row')
-        .find((row) => row.text().includes('Geogaddi'))!
-        .get('button');
-      await openAlbumBtn.trigger('click');
-      await flushPromises();
-
-      expect(new URL(fake.requests[2].url).pathname).toBe('/rest/getAlbum');
-      expect(new URL(fake.requests[2].url).searchParams.get('id')).toBe('al_1');
-      expect(breadcrumb.text()).toContain('Geogaddi');
+      const toolbarMeta = wrapper.get('.lib-toolbar .lib-row-meta');
+      expect(toolbarMeta.text()).toBe(
+        'Boards of Canada • 2002 • 2 tracks • 7:00 • Electronic',
+      );
       expect(wrapper.text()).toContain('Music Is Math');
       expect(wrapper.text()).toContain('Gyroscope');
 
@@ -231,13 +293,69 @@ describe('LibraryBrowser', () => {
       expect(
         requestPaths(fake).some((path) => path.includes('getCoverArt')),
       ).toBe(false);
+
+      const backBtn = wrapper
+        .findAll('button')
+        .find((btn) => btn.text() === 'Back')!;
+      await backBtn.trigger('click');
+      await flushPromises();
+
+      expect(new URL(fake.requests[2].url).pathname).toBe('/rest/getAlbumList2');
+      expect(wrapper.find('section[aria-label="Albums browser"]').exists()).toBe(
+        true,
+      );
     } finally {
       player.dispose();
       wrapper.unmount();
     }
   });
 
-  it('handles Albums active/deferred sorts with size/offset pagination and Folders mode', async () => {
+  it('omits blank optional fields cleanly in AlbumTracklistView metadata without stray separators', async () => {
+    const track = makeChild({ id: 'tr_plain', title: 'Plain Track' });
+    const fake = createFakeFetch([
+      makeJsonResponse(
+        makeSubsonicOkEnvelope({
+          album: makeAlbumWithSongs({
+            id: 'al_plain',
+            name: 'Minimal Album',
+            artist: '',
+            artistId: '',
+            songCount: 2,
+            duration: 200,
+            year: undefined,
+            genre: undefined,
+            song: [track],
+          }),
+        }),
+      ),
+    ]);
+
+    const { connection, player } = createConnectedSetup(fake);
+    const wrapper = mount(LibraryBrowser, {
+      props: {
+        connection,
+        player,
+        externalTarget: {
+          kind: 'album',
+          albumId: 'al_plain',
+          albumName: 'Minimal Album',
+        },
+      },
+    });
+    await flushPromises();
+
+    try {
+      expect(wrapper.find('.lib-breadcrumb-btn').exists()).toBe(false);
+      expect(wrapper.get('.lib-toolbar .lib-row-meta').text()).toBe(
+        '2 tracks • 3:20',
+      );
+    } finally {
+      player.dispose();
+      wrapper.unmount();
+    }
+  });
+
+  it('handles active/deferred sorts, pageSize switches, pagination, and empty-row padding counts', async () => {
     const page1Albums = Array.from({ length: 10 }, (_, idx) =>
       makeAlbum({
         id: `al_${idx + 1}`,
@@ -254,11 +372,6 @@ describe('LibraryBrowser', () => {
     ];
 
     const fake = createFakeFetch([
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          artists: makeArtistsIndex(),
-        }),
-      ),
       makeJsonResponse(
         makeSubsonicOkEnvelope({
           albumList2: { album: [makeAlbum({ id: 'al_alpha', name: 'Alpha' })] },
@@ -289,16 +402,6 @@ describe('LibraryBrowser', () => {
           albumList2: { album: [] },
         }),
       ),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          musicFolders: {
-            musicFolder: [
-              makeMusicFolder({ id: 1, name: 'FLAC Archive' }),
-              makeMusicFolder({ id: 2, name: 'Live Tapes' }),
-            ],
-          },
-        }),
-      ),
     ]);
 
     const { connection, player } = createConnectedSetup(fake);
@@ -308,12 +411,6 @@ describe('LibraryBrowser', () => {
     await flushPromises();
 
     try {
-      const albumsTab = wrapper
-        .findAll('button')
-        .find((btn) => btn.text() === 'ALBUMS')!;
-      await albumsTab.trigger('click');
-      await flushPromises();
-
       const sortSelect = wrapper.get('#album-list-sort');
       const sizeSelect = wrapper.get('#album-list-size');
 
@@ -322,11 +419,13 @@ describe('LibraryBrowser', () => {
       await sizeSelect.setValue('10');
       await flushPromises();
 
-      const sizeReqUrl = new URL(fake.requests[3].url);
+      const sizeReqUrl = new URL(fake.requests[2].url);
       expect(sizeReqUrl.pathname).toBe('/rest/getAlbumList2');
       expect(sizeReqUrl.searchParams.get('type')).toBe('newest');
       expect(sizeReqUrl.searchParams.get('size')).toBe('10');
       expect(sizeReqUrl.searchParams.get('offset')).toBe('0');
+      expect(wrapper.findAll('.lib-row--interactive')).toHaveLength(10);
+      expect(wrapper.findAll('.lib-row--empty')).toHaveLength(0);
 
       const nextButton = () =>
         wrapper.findAll('button').find((btn) => btn.text() === 'Next')!;
@@ -339,36 +438,29 @@ describe('LibraryBrowser', () => {
       await nextButton().trigger('click');
       await flushPromises();
 
-      const nextReqUrl = new URL(fake.requests[4].url);
+      const nextReqUrl = new URL(fake.requests[3].url);
       expect(nextReqUrl.searchParams.get('type')).toBe('newest');
       expect(nextReqUrl.searchParams.get('size')).toBe('10');
       expect(nextReqUrl.searchParams.get('offset')).toBe('10');
       expect(wrapper.text()).toContain('Newest Album 11');
+      expect(wrapper.findAll('.lib-row--interactive')).toHaveLength(1);
+      expect(wrapper.findAll('.lib-row--empty')).toHaveLength(9);
       expect((nextButton().element as HTMLButtonElement).disabled).toBe(true);
       expect((prevButton().element as HTMLButtonElement).disabled).toBe(false);
 
       await prevButton().trigger('click');
       await flushPromises();
-      expect(new URL(fake.requests[5].url).searchParams.get('offset')).toBe('0');
+      expect(new URL(fake.requests[4].url).searchParams.get('offset')).toBe('0');
 
       await sortSelect.setValue('starred');
       await flushPromises();
 
-      const deferredReqUrl = new URL(fake.requests[6].url);
+      const deferredReqUrl = new URL(fake.requests[5].url);
       expect(deferredReqUrl.searchParams.get('type')).toBe('starred');
       expect(deferredReqUrl.searchParams.get('offset')).toBe('0');
       expect(wrapper.text()).toContain('Deferred sort type "starred"');
+      expect(wrapper.findAll('.lib-row--empty')).toHaveLength(0);
       expect((nextButton().element as HTMLButtonElement).disabled).toBe(true);
-
-      const foldersTab = wrapper
-        .findAll('button')
-        .find((btn) => btn.text() === 'FOLDERS')!;
-      await foldersTab.trigger('click');
-      await flushPromises();
-
-      expect(new URL(fake.requests[7].url).pathname).toBe('/rest/getMusicFolders');
-      expect(wrapper.text()).toContain('FLAC Archive');
-      expect(wrapper.text()).toContain('Live Tapes');
       expect(
         requestPaths(fake).some((path) => path.includes('getCoverArt')),
       ).toBe(false);
@@ -378,7 +470,7 @@ describe('LibraryBrowser', () => {
     }
   });
 
-  it('opens SongDetailModal with all 21 Child attributes and closes on Escape', async () => {
+  it('deep-links via externalTarget kind=album, opens SongDetailModal with all 21 Child attributes, closes on Escape, and returns to Albums on Back', async () => {
     const detailedSong = makeChild({
       id: 'tr_99',
       parent: 'al_99',
@@ -418,6 +510,13 @@ describe('LibraryBrowser', () => {
       makeJsonResponse(
         makeSubsonicOkEnvelope({
           song: detailedSong,
+        }),
+      ),
+      makeJsonResponse(
+        makeSubsonicOkEnvelope({
+          albumList2: {
+            album: [makeAlbum({ id: 'al_root', name: 'Root Album' })],
+          },
         }),
       ),
     ]);
@@ -511,13 +610,194 @@ describe('LibraryBrowser', () => {
       await dialog.trigger('keydown', { key: 'Escape' });
       await flushPromises();
       expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+
+      const backBtn = wrapper
+        .findAll('button')
+        .find((btn) => btn.text() === 'Back')!;
+      await backBtn.trigger('click');
+      await flushPromises();
+
+      expect(new URL(fake.requests[2].url).pathname).toBe('/rest/getAlbumList2');
+      expect(wrapper.text()).toContain('Root Album');
     } finally {
       player.dispose();
       wrapper.unmount();
     }
   });
 
-  it('closes open modal, resets breadcrumbs, and renders standby on connection.disconnect()', async () => {
+  it('preserves artist navigation across album Back and aborts in-flight getArtist when clicking Back to Albums', async () => {
+    const artistB = makeArtist({
+      id: 'ar_b',
+      name: 'Boards of Canada',
+      albumCount: 1,
+    });
+    const artistAlbum = makeAlbum({
+      id: 'al_1',
+      name: 'Geogaddi',
+      artist: 'Boards of Canada',
+      artistId: 'ar_b',
+    });
+    const staleAlbum = makeAlbum({
+      id: 'al_stale',
+      name: 'Stale Deferred Album',
+      artist: 'Boards of Canada',
+      artistId: 'ar_b',
+    });
+    const rootAlbum = makeAlbum({
+      id: 'al_root',
+      name: 'Root Album',
+      artist: 'Stereolab',
+    });
+
+    const requestedPathnames: string[] = [];
+    let hangNextGetArtist = false;
+    let refreshSignal: AbortSignal | undefined;
+    let resolveRefreshArtist: ((response: Response) => void) | undefined;
+
+    const customFetch: typeof globalThis.fetch = (input, init) => {
+      const url =
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url;
+      const pathname = new URL(url).pathname;
+      requestedPathnames.push(pathname);
+
+      if (pathname === '/rest/getArtist') {
+        if (hangNextGetArtist) {
+          refreshSignal = init?.signal ?? undefined;
+          return new Promise<Response>((resolve) => {
+            resolveRefreshArtist = resolve;
+          });
+        }
+        return Promise.resolve(
+          makeJsonResponse(
+            makeSubsonicOkEnvelope({
+              artist: makeArtistWithAlbums({
+                ...artistB,
+                album: [artistAlbum],
+              }),
+            }),
+          ),
+        );
+      }
+      if (pathname === '/rest/getAlbum') {
+        return Promise.resolve(
+          makeJsonResponse(
+            makeSubsonicOkEnvelope({
+              album: makeAlbumWithSongs({
+                ...artistAlbum,
+                song: [makeChild({ id: 'tr_1', title: 'Music Is Math' })],
+              }),
+            }),
+          ),
+        );
+      }
+      if (pathname === '/rest/getAlbumList2') {
+        return Promise.resolve(
+          makeJsonResponse(
+            makeSubsonicOkEnvelope({
+              albumList2: { album: [rootAlbum] },
+            }),
+          ),
+        );
+      }
+      return Promise.reject(new Error(`Unexpected request to ${pathname}`));
+    };
+
+    const connection = createConnectionStore({
+      storage: createMemoryStorage(),
+      fetch: customFetch,
+    });
+    connection.connect({
+      serverUrl: 'https://music.example.com',
+      auth: { mode: 'apiKey', apiKey: 'test-key' },
+    });
+    const player = createPlayerStore({ connection });
+
+    const wrapper = mount(LibraryBrowser, {
+      props: {
+        connection,
+        player,
+        externalTarget: {
+          kind: 'artist',
+          artistId: 'ar_b',
+          artistName: 'Boards of Canada',
+        },
+      },
+    });
+    await flushPromises();
+
+    try {
+      expect(wrapper.text()).toContain('Boards of Canada');
+      expect(wrapper.text()).toContain('Geogaddi');
+
+      const openAlbumBtn = wrapper
+        .findAll('.lib-row')
+        .find((row) => row.text().includes('Geogaddi'))!
+        .findAll('button')
+        .find((btn) => btn.text() === 'Open')!;
+      await openAlbumBtn.trigger('click');
+      await flushPromises();
+
+      expect(wrapper.text()).toContain('Music Is Math');
+
+      const backFromTracklistBtn = wrapper
+        .findAll('button')
+        .find((btn) => btn.text() === 'Back')!;
+      await backFromTracklistBtn.trigger('click');
+      await flushPromises();
+
+      expect(wrapper.text()).toContain('Boards of Canada');
+      expect(wrapper.text()).toContain('Geogaddi');
+
+      hangNextGetArtist = true;
+      const refreshBtn = wrapper
+        .findAll('button')
+        .find((btn) => btn.text() === 'Refresh')!;
+      await refreshBtn.trigger('click');
+      await flushPromises();
+
+      expect(refreshSignal).toBeDefined();
+      expect(refreshSignal!.aborted).toBe(false);
+      expect(wrapper.text()).toContain('Loading artist albums...');
+
+      const backToAlbumsBtn = wrapper
+        .findAll('button')
+        .find((btn) => btn.text() === 'Back to Albums')!;
+      await backToAlbumsBtn.trigger('click');
+      await flushPromises();
+
+      expect(refreshSignal!.aborted).toBe(true);
+      expect(wrapper.text()).toContain('Root Album');
+      expect(requestedPathnames).toContain('/rest/getAlbumList2');
+      expect(requestedPathnames).not.toContain('/rest/getArtists');
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+
+      // Settling the aborted deferred response must not overwrite state or surface errors.
+      resolveRefreshArtist!(
+        makeJsonResponse(
+          makeSubsonicOkEnvelope({
+            artist: makeArtistWithAlbums({
+              ...artistB,
+              album: [staleAlbum],
+            }),
+          }),
+        ),
+      );
+      await flushPromises();
+
+      expect(wrapper.text()).toContain('Root Album');
+      expect(wrapper.text()).not.toContain('Stale Deferred Album');
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    } finally {
+      player.dispose();
+      wrapper.unmount();
+    }
+  });
+
+  it('closes open modal, resets navigation, and renders standby on connection.disconnect()', async () => {
     const song = makeChild({ id: 'tr_5', title: 'Track Five' });
     const fake = createFakeFetch([
       makeJsonResponse(
@@ -562,13 +842,11 @@ describe('LibraryBrowser', () => {
       await flushPromises();
 
       expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
-      expect(wrapper.find('nav[aria-label="Library breadcrumb"]').exists()).toBe(true);
 
       connection.disconnect();
       await flushPromises();
 
       expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
-      expect(wrapper.find('nav[aria-label="Library breadcrumb"]').exists()).toBe(false);
       expect(wrapper.find('.lcd-placeholder').exists()).toBe(true);
       expect(wrapper.text()).toContain(
         'Connect to an OpenSubsonic server to browse artists, albums, and tracks.',
@@ -579,28 +857,30 @@ describe('LibraryBrowser', () => {
     }
   });
 
-  it('renders accessible role="alert" messages when getArtists or getSong returns a Subsonic error', async () => {
-    const fakeArtistsError = createFakeFetch([
+  it('renders accessible role="alert" messages with zero empty-row placeholders when getAlbumList2 or getSong returns a Subsonic error', async () => {
+    const fakeAlbumsError = createFakeFetch([
       makeJsonResponse(
-        makeSubsonicErrorEnvelope(70, 'Artist index not found'),
+        makeSubsonicErrorEnvelope(70, 'Album list not available'),
       ),
     ]);
 
-    const artistsSetup = createConnectedSetup(fakeArtistsError);
-    const artistsWrapper = mount(LibraryBrowser, {
+    const albumsSetup = createConnectedSetup(fakeAlbumsError);
+    const albumsWrapper = mount(LibraryBrowser, {
       props: {
-        connection: artistsSetup.connection,
-        player: artistsSetup.player,
+        connection: albumsSetup.connection,
+        player: albumsSetup.player,
       },
     });
     await flushPromises();
 
     try {
-      const alert = artistsWrapper.get('[role="alert"]');
-      expect(alert.text()).toContain('Subsonic error 70: Artist index not found');
+      const alert = albumsWrapper.get('[role="alert"]');
+      expect(alert.text()).toContain('Subsonic error 70: Album list not available');
+      expect(albumsWrapper.findAll('.lib-row--empty')).toHaveLength(0);
+      expect(albumsWrapper.find('.lib-pager').exists()).toBe(true);
     } finally {
-      artistsSetup.player.dispose();
-      artistsWrapper.unmount();
+      albumsSetup.player.dispose();
+      albumsWrapper.unmount();
     }
 
     const track = makeChild({ id: 'tr_missing', title: 'Missing Track' });
@@ -644,104 +924,6 @@ describe('LibraryBrowser', () => {
     } finally {
       songSetup.player.dispose();
       songWrapper.unmount();
-    }
-  });
-
-  it('aborts in-flight getArtist request and restores cached artist index when clicking Back to Artists', async () => {
-    const artistB = makeArtist({ id: 'ar_b', name: 'Boards of Canada', albumCount: 1 });
-    const staleAlbum = makeAlbum({
-      id: 'al_stale',
-      name: 'Stale Deferred Album',
-      artist: 'Boards of Canada',
-      artistId: 'ar_b',
-    });
-
-    let artistSignal: AbortSignal | undefined;
-    let resolveArtistDetail: ((response: Response) => void) | undefined;
-
-    const customFetch: typeof globalThis.fetch = (input, init) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-      const pathname = new URL(url).pathname;
-      if (pathname === '/rest/getArtists') {
-        return Promise.resolve(
-          makeJsonResponse(
-            makeSubsonicOkEnvelope({
-              artists: makeArtistsIndex({
-                index: [{ name: 'B', artist: [artistB] }],
-              }),
-            }),
-          ),
-        );
-      }
-      if (pathname === '/rest/getArtist') {
-        artistSignal = init?.signal ?? undefined;
-        return new Promise<Response>((resolve) => {
-          resolveArtistDetail = resolve;
-        });
-      }
-      return Promise.reject(new Error(`Unexpected request to ${pathname}`));
-    };
-
-    const connection = createConnectionStore({
-      storage: createMemoryStorage(),
-      fetch: customFetch,
-    });
-    connection.connect({
-      serverUrl: 'https://music.example.com',
-      auth: { mode: 'apiKey', apiKey: 'test-key' },
-    });
-    const player = createPlayerStore({ connection });
-
-    const wrapper = mount(LibraryBrowser, {
-      props: { connection, player },
-    });
-    await flushPromises();
-
-    try {
-      expect(wrapper.text()).toContain('Boards of Canada');
-
-      const openArtistBtn = wrapper
-        .findAll('.lib-row')
-        .find((row) => row.text().includes('Boards of Canada'))!
-        .get('button');
-      await openArtistBtn.trigger('click');
-      await flushPromises();
-
-      expect(artistSignal).toBeDefined();
-      expect(artistSignal!.aborted).toBe(false);
-      expect(wrapper.text()).toContain('Loading artist albums...');
-
-      const backBtn = wrapper
-        .findAll('button')
-        .find((btn) => btn.text() === 'Back to Artists')!;
-      await backBtn.trigger('click');
-      await flushPromises();
-
-      expect(artistSignal!.aborted).toBe(true);
-      expect(wrapper.text()).toContain('Boards of Canada');
-      expect(wrapper.text()).not.toContain('Loading artist index...');
-      expect(wrapper.find('[role="alert"]').exists()).toBe(false);
-
-      // Settling the aborted deferred response must not overwrite state or surface errors.
-      resolveArtistDetail!(
-        makeJsonResponse(
-          makeSubsonicOkEnvelope({
-            artist: makeArtistWithAlbums({
-              ...artistB,
-              album: [staleAlbum],
-            }),
-          }),
-        ),
-      );
-      await flushPromises();
-
-      expect(wrapper.text()).toContain('Boards of Canada');
-      expect(wrapper.text()).not.toContain('Stale Deferred Album');
-      expect(wrapper.text()).not.toContain('Loading artist index...');
-      expect(wrapper.find('[role="alert"]').exists()).toBe(false);
-    } finally {
-      player.dispose();
-      wrapper.unmount();
     }
   });
 });

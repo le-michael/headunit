@@ -13,7 +13,6 @@ import {
   makeAlbumWithSongs,
   makeArtist,
   makeArtistWithAlbums,
-  makeArtistsIndex,
   makeChild,
   makeJsonResponse,
   makeOpenSubsonicExtension,
@@ -85,10 +84,10 @@ function createRoutingFakeFetch(
             }),
           }),
         );
-      case '/rest/getArtists':
+      case '/rest/getAlbumList2':
         return makeJsonResponse(
           makeSubsonicOkEnvelope({
-            artists: makeArtistsIndex(),
+            albumList2: { album: [makeAlbum()] },
           }),
         );
       default:
@@ -246,7 +245,7 @@ describe('App', () => {
       ]);
       expect(requestedPaths).toContain('/rest/getOpenSubsonicExtensions');
       expect(requestedPaths).toContain('/rest/getScanStatus');
-      expect(requestedPaths).toContain('/rest/getArtists');
+      expect(requestedPaths).toContain('/rest/getAlbumList2');
       expect(requestedPaths).not.toContain('/rest/getCoverArt');
       expect(requestedPaths).toHaveLength(6);
 
@@ -352,7 +351,7 @@ describe('App', () => {
       expect(requestedPaths).toContain('/rest/getUser');
       expect(requestedPaths).toContain('/rest/tokenInfo');
       expect(requestedPaths).toContain('/rest/getScanStatus');
-      expect(requestedPaths).toContain('/rest/getArtists');
+      expect(requestedPaths).toContain('/rest/getAlbumList2');
       expect(requestedPaths).not.toContain('/rest/getCoverArt');
       expect(requestedPaths).toHaveLength(6);
 
@@ -627,7 +626,7 @@ describe('App', () => {
 
       const vfd = wrapper.get('section[aria-label="Server and scan status"]');
       expect(vfd.text()).toContain('ONLINE');
-      expect(wrapper.get('#panel-library').text()).toContain('Sample Artist');
+      expect(wrapper.get('#panel-library').text()).toContain('Sample Album');
 
       // Switch to SEARCH, execute search3, and navigate artist -> album -> track.
       await wrapper.get('#tab-search').trigger('click');
@@ -703,7 +702,7 @@ describe('App', () => {
       const requestedPaths = fake.requests.map(
         (req) => new URL(req.url).pathname,
       );
-      expect(requestedPaths).toContain('/rest/getArtists');
+      expect(requestedPaths).toContain('/rest/getAlbumList2');
       expect(requestedPaths).toContain('/rest/search3');
       expect(requestedPaths).toContain('/rest/getArtist');
       expect(requestedPaths).toContain('/rest/getAlbum');
@@ -785,7 +784,7 @@ describe('App', () => {
     }
   });
 
-  it('clears Search deep-link target so returning from QUEUE to LIBRARY renders root artist index', async () => {
+  it('clears Search deep-link target so returning from QUEUE to LIBRARY renders root albums list', async () => {
     const searchArtist = makeArtist({
       id: 'ar_2',
       name: 'Boards of Canada',
@@ -836,7 +835,7 @@ describe('App', () => {
 
     try {
       await flushPromises();
-      expect(wrapper.get('#panel-library').text()).toContain('Sample Artist');
+      expect(wrapper.get('#panel-library').text()).toContain('Sample Album');
 
       await wrapper.get('#tab-search').trigger('click');
       await wrapper.get('#search3-query').setValue('Boards');
@@ -866,8 +865,8 @@ describe('App', () => {
       await flushPromises();
 
       const libraryPanelText = wrapper.get('#panel-library').text();
-      expect(libraryPanelText).toContain('Artist Index');
-      expect(libraryPanelText).toContain('Sample Artist');
+      expect(libraryPanelText).toContain('Sample Album');
+      expect(libraryPanelText).not.toContain('Artist Index');
       expect(libraryPanelText).not.toContain('Music Has the Right to Children');
     } finally {
       wrapper.unmount();
@@ -909,7 +908,7 @@ describe('App', () => {
       const logPanel = drawer.get('#inspector-panel-log');
       expect(logPanel.text()).toContain('ping');
       expect(logPanel.text()).toContain('getUser');
-      expect(logPanel.text()).toContain('getArtists');
+      expect(logPanel.text()).toContain('getAlbumList2');
       expect(logPanel.text()).toContain('apiKey=REDACTED');
       expect(logPanel.text()).not.toContain('app-secret-api-key');
 

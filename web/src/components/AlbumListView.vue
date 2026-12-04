@@ -1,17 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import type { AlbumID3, AlbumListType, MusicFolder } from '../api/types';
+import type { AlbumID3, AlbumListType } from '../api/types';
 import { useConnection, type ConnectionStore } from '../state/connection';
 import { formatApiError, formatDuration, isAbortError } from '../utils/format';
 
 interface Props {
   connection?: ConnectionStore;
-  mode?: 'albums' | 'folders';
 }
 
-const props = withDefaults(defineProps<Props>(), {
-  mode: 'albums',
-});
+const props = defineProps<Props>();
 
 const emit = defineEmits<{
   (e: 'select-album', album: AlbumID3): void;
@@ -51,7 +48,6 @@ const albumType = ref<AlbumListType>('alphabeticalByName');
 const pageSize = ref<number>(20);
 const offset = ref<number>(0);
 const albums = ref<AlbumID3[]>([]);
-const folders = ref<MusicFolder[]>([]);
 const isLoading = ref<boolean>(false);
 const errorMessage = ref<string | null>(null);
 
@@ -67,6 +63,10 @@ const hasNextPage = computed<boolean>(
 );
 
 const hasPrevPage = computed<boolean>(() => offset.value > 0);
+
+const emptyRowCount = computed<number>(() =>
+  albums.value.length > 0 ? Math.max(0, pageSize.value - albums.value.length) : 0,
+);
 
 function createRequestController(): AbortController {
   const controller = new AbortController();
@@ -85,14 +85,13 @@ function resetState(): void {
   generation += 1;
   abortAllRequests();
   albums.value = [];
-  folders.value = [];
   offset.value = 0;
   isLoading.value = false;
   errorMessage.value = null;
 }
 
 async function loadAlbums(): Promise<void> {
-  if (!isConnected.value || props.mode !== 'albums') {
+  if (!isConnected.value) {
     return;
   }
 
@@ -135,53 +134,6 @@ async function loadAlbums(): Promise<void> {
   }
 }
 
-async function loadFolders(): Promise<void> {
-  if (!isConnected.value || props.mode !== 'folders') {
-    return;
-  }
-
-  const myGeneration = ++generation;
-  abortAllRequests();
-  const controller = createRequestController();
-  const { signal } = controller;
-
-  isLoading.value = true;
-  errorMessage.value = null;
-
-  try {
-    const result = await store.client.value.getMusicFolders({ signal });
-    if (myGeneration !== generation || signal.aborted || !isConnected.value) {
-      return;
-    }
-    folders.value = result.musicFolder;
-  } catch (err) {
-    if (
-      myGeneration !== generation ||
-      isAbortError(err, signal) ||
-      !isConnected.value
-    ) {
-      return;
-    }
-    errorMessage.value = formatApiError(err);
-  } finally {
-    activeControllers.delete(controller);
-    if (myGeneration === generation) {
-      isLoading.value = false;
-    }
-  }
-}
-
-function loadCurrentMode(): void {
-  if (!isConnected.value) {
-    return;
-  }
-  if (props.mode === 'folders') {
-    void loadFolders();
-  } else {
-    void loadAlbums();
-  }
-}
-
 function handleSortChange(event: Event): void {
   const target = event.target as HTMLSelectElement;
   albumType.value = target.value as AlbumListType;
@@ -214,7 +166,10 @@ function goNext(): void {
 }
 
 function formatAlbumMeta(album: AlbumID3): string {
-  const parts: string[] = [album.artist];
+  const parts: string[] = [];
+  if (album.artist) {
+    parts.push(album.artist);
+  }
   if (album.year !== undefined) {
     parts.push(String(album.year));
   }
@@ -233,18 +188,10 @@ const unsubscribeDisconnect = store.onDisconnect(() => {
 });
 
 watch(
-  () => props.mode,
-  () => {
-    errorMessage.value = null;
-    loadCurrentMode();
-  },
-);
-
-watch(
   () => store.isConnected.value,
   (connected, wasConnected) => {
     if (connected && !wasConnected) {
-      loadCurrentMode();
+      void loadAlbums();
     } else if (!connected && wasConnected) {
       resetState();
     }
@@ -253,7 +200,7 @@ watch(
 
 onMounted(() => {
   if (isConnected.value) {
-    loadCurrentMode();
+    void loadAlbums();
   }
 });
 
@@ -266,173 +213,134 @@ onUnmounted(() => {
 
 <template>
   <section
-    class="lib-panel"
-    :aria-label="props.mode === 'folders' ? 'Music folders' : 'Albums browser'"
+    class="lib-panel lib-panel--fill"
+    aria-label="Albums browser"
   >
-    <div v-if="props.mode === 'folders'" class="lib-panel">
-      <div class="lib-toolbar">
-        <div class="lib-row-actions">
-          <span class="vfd-label">Music Folders</span>
-          <span class="din-badge din-badge--green">
-            {{ folders.length }}
-            {{ folders.length === 1 ? 'folder' : 'folders' }}
-          </span>
-        </div>
-        <button
-          type="button"
-          class="din-key din-key--sm"
-          :disabled="isLoading"
-          @click="void loadFolders()"
+    <div class="lib-toolbar">
+      <div class="lib-row-actions">
+        <label class="vfd-label" for="album-list-sort">Sort</label>
+        <select
+          id="album-list-sort"
+          class="lib-select"
+          :value="albumType"
+          aria-label="Album list sort"
+          @change="handleSortChange"
         >
-          Refresh
-        </button>
-      </div>
+          <optgroup label="Active">
+            <option
+              v-for="opt in ACTIVE_SORT_OPTIONS"
+              :key="opt.value"
+              :value="opt.value"
+            >
+              {{ opt.label }}
+            </option>
+          </optgroup>
+          <optgroup label="Deferred">
+            <option
+              v-for="opt in DEFERRED_SORT_OPTIONS"
+              :key="opt.value"
+              :value="opt.value"
+            >
+              {{ opt.label }}
+            </option>
+          </optgroup>
+        </select>
 
-      <div v-if="errorMessage !== null" class="din-alert din-alert--error" role="alert">
-        {{ errorMessage }}
-      </div>
-
-      <div v-else-if="isLoading" class="lcd-placeholder">
-        Loading music folders...
-      </div>
-
-      <div v-else-if="folders.length === 0" class="lcd-placeholder">
-        No music folders returned.
-      </div>
-
-      <ul v-else class="lib-list">
-        <li
-          v-for="folder in folders"
-          :key="folder.id"
-          class="lib-row"
+        <label class="vfd-label" for="album-list-size">Size</label>
+        <select
+          id="album-list-size"
+          class="lib-select"
+          :value="pageSize"
+          aria-label="Page size"
+          @change="handlePageSizeChange"
         >
-          <div class="lib-row-main">
-            <span class="lib-row-title">{{ folder.name }}</span>
-            <span class="lib-row-meta">Folder ID: {{ folder.id }}</span>
-          </div>
-        </li>
-      </ul>
+          <option
+            v-for="size in PAGE_SIZE_OPTIONS"
+            :key="size"
+            :value="size"
+          >
+            {{ size }}
+          </option>
+        </select>
+      </div>
+
+      <button
+        type="button"
+        class="din-key din-key--sm"
+        :disabled="isLoading"
+        @click="void loadAlbums()"
+      >
+        Refresh
+      </button>
     </div>
 
-    <div v-else class="lib-panel">
-      <div class="lib-toolbar">
-        <div class="lib-row-actions">
-          <label class="vfd-label" for="album-list-sort">Sort</label>
-          <select
-            id="album-list-sort"
-            class="lib-select"
-            :value="albumType"
-            aria-label="Album list sort"
-            @change="handleSortChange"
-          >
-            <optgroup label="Active">
-              <option
-                v-for="opt in ACTIVE_SORT_OPTIONS"
-                :key="opt.value"
-                :value="opt.value"
-              >
-                {{ opt.label }}
-              </option>
-            </optgroup>
-            <optgroup label="Deferred">
-              <option
-                v-for="opt in DEFERRED_SORT_OPTIONS"
-                :key="opt.value"
-                :value="opt.value"
-              >
-                {{ opt.label }}
-              </option>
-            </optgroup>
-          </select>
+    <div v-if="errorMessage !== null" class="din-alert din-alert--error" role="alert">
+      {{ errorMessage }}
+    </div>
 
-          <label class="vfd-label" for="album-list-size">Size</label>
-          <select
-            id="album-list-size"
-            class="lib-select"
-            :value="pageSize"
-            aria-label="Page size"
-            @change="handlePageSizeChange"
-          >
-            <option
-              v-for="size in PAGE_SIZE_OPTIONS"
-              :key="size"
-              :value="size"
-            >
-              {{ size }}
-            </option>
-          </select>
-        </div>
+    <div v-else-if="isLoading" class="lcd-placeholder">
+      Loading albums...
+    </div>
 
+    <div v-else-if="albums.length === 0" class="lcd-placeholder">
+      <div v-if="isDeferredSelected">
+        No albums returned. Deferred sort type "{{ albumType }}" returns an empty list on this server.
+      </div>
+      <div v-else>
+        No albums found.
+      </div>
+    </div>
+
+    <ul v-else class="lib-list">
+      <li
+        v-for="album in albums"
+        :key="album.id"
+        class="lib-row lib-row--interactive"
+      >
         <button
           type="button"
-          class="din-key din-key--sm"
-          :disabled="isLoading"
-          @click="void loadAlbums()"
+          class="lib-row-btn"
+          @click="emit('select-album', album)"
         >
-          Refresh
-        </button>
-      </div>
-
-      <div v-if="errorMessage !== null" class="din-alert din-alert--error" role="alert">
-        {{ errorMessage }}
-      </div>
-
-      <div v-else-if="isLoading" class="lcd-placeholder">
-        Loading albums...
-      </div>
-
-      <div v-else-if="albums.length === 0" class="lcd-placeholder">
-        <div v-if="isDeferredSelected">
-          No albums returned. Deferred sort type "{{ albumType }}" returns an empty list on this server.
-        </div>
-        <div v-else>
-          No albums found.
-        </div>
-      </div>
-
-      <ul v-else class="lib-list">
-        <li
-          v-for="album in albums"
-          :key="album.id"
-          class="lib-row"
-        >
-          <div class="lib-row-main">
+          <span class="lib-row-main">
             <span class="lib-row-title">{{ album.name }}</span>
             <span class="lib-row-meta">{{ formatAlbumMeta(album) }}</span>
-          </div>
-          <div class="lib-row-actions">
-            <button
-              type="button"
-              class="din-key din-key--sm"
-              @click="emit('select-album', album)"
-            >
-              Open
-            </button>
-          </div>
-        </li>
-      </ul>
-
-      <div class="lib-pager">
-        <button
-          type="button"
-          class="din-key din-key--sm"
-          :disabled="isLoading || !hasPrevPage"
-          @click="goPrev"
-        >
-          Prev
+          </span>
         </button>
-        <span>
-          Offset {{ offset }} • Showing {{ albums.length }}
+      </li>
+      <li
+        v-for="slot in emptyRowCount"
+        :key="`empty-${slot}`"
+        class="lib-row lib-row--empty"
+        aria-hidden="true"
+      >
+        <span class="lib-row-main">
+          <span class="lib-row-title">&nbsp;</span>
+          <span class="lib-row-meta">&nbsp;</span>
         </span>
-        <button
-          type="button"
-          class="din-key din-key--sm"
-          :disabled="isLoading || !hasNextPage"
-          @click="goNext"
-        >
-          Next
-        </button>
-      </div>
+      </li>
+    </ul>
+
+    <div class="lib-pager">
+      <button
+        type="button"
+        class="din-key din-key--sm"
+        :disabled="isLoading || !hasPrevPage"
+        @click="goPrev"
+      >
+        Prev
+      </button>
+      <span>
+        Offset {{ offset }} • Showing {{ albums.length }}
+      </span>
+      <button
+        type="button"
+        class="din-key din-key--sm"
+        :disabled="isLoading || !hasNextPage"
+        @click="goNext"
+      >
+        Next
+      </button>
     </div>
   </section>
 </template>
