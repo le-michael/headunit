@@ -61,8 +61,11 @@ function onAudioElement(element: HTMLAudioElement | null): void {
 }
 
 const probedExtensions = computed(() => {
+  if (probedResult.value === null) {
+    return null;
+  }
   if (
-    probedResult.value !== null &&
+    !connection.isConnected.value ||
     probedResult.value.serverUrl === connection.serverUrl.value
   ) {
     return probedResult.value.extensions;
@@ -199,14 +202,6 @@ function handleInspectSong(songId: string): void {
         </button>
       </template>
 
-      <template #status-vfd>
-        <StatusVfd
-          :connection="connection"
-          :verified-session="verifiedSession"
-          :probed-extensions="probedExtensions"
-        />
-      </template>
-
       <template #visualizer>
         <VisualizerPanel
           :connection="connection"
@@ -282,6 +277,11 @@ function handleInspectSong(songId: string): void {
         :connection="connection"
         @probed="handleProbed"
         @connected="handleConnected"
+      />
+      <StatusVfd
+        :connection="connection"
+        :verified-session="verifiedSession"
+        :probed-extensions="probedExtensions"
       />
     </div>
   </div>

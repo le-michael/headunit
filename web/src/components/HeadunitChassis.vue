@@ -87,8 +87,6 @@ async function onTabKeydown(event: KeyboardEvent, index: number): Promise<void> 
         </div>
       </header>
 
-      <slot name="status-vfd" />
-
       <div v-if="$slots.visualizer" class="din-visualizer-bay">
         <slot name="visualizer" />
       </div>

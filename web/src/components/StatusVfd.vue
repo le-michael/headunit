@@ -16,13 +16,11 @@ interface Props {
   connection?: ConnectionStore;
   verifiedSession?: VerifiedSessionInfo | null;
   probedExtensions?: OpenSubsonicExtension[] | null;
-  pollIntervalMs?: number;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   verifiedSession: null,
   probedExtensions: null,
-  pollIntervalMs: 5000,
 });
 
 const store = props.connection ?? useConnection();
@@ -49,11 +47,8 @@ const fetchedExtensions = ref<OpenSubsonicExtension[] | null>(null);
 const scanStatus = ref<ScanStatus | null>(null);
 const faultMessage = ref<string | null>(null);
 const isHydrating = ref(false);
-const isScanningRequest = ref(false);
-const autoPollEnabled = ref(false);
 
 let generation = 0;
-let pollTimer: number | null = null;
 const activeControllers = new Set<AbortController>();
 
 const displayedExtensions = computed<OpenSubsonicExtension[] | null>(() => {
@@ -151,14 +146,8 @@ function abortAllRequests(): void {
 
 function handleTeardown(): void {
   generation += 1;
-  if (pollTimer !== null) {
-    window.clearInterval(pollTimer);
-    pollTimer = null;
-  }
   abortAllRequests();
-  autoPollEnabled.value = false;
   isHydrating.value = false;
-  isScanningRequest.value = false;
   sessionInfo.value = null;
   fetchedExtensions.value = null;
   scanStatus.value = null;
@@ -241,72 +230,6 @@ async function hydrateConnectedState(): Promise<void> {
   }
 }
 
-async function refreshScanStatus(): Promise<void> {
-  if (!isConnected.value || isHydrating.value || isScanningRequest.value) {
-    return;
-  }
-
-  if (
-    sessionInfo.value === null ||
-    (fetchedExtensions.value === null && props.probedExtensions == null)
-  ) {
-    await hydrateConnectedState();
-    return;
-  }
-
-  const myGeneration = generation;
-  const controller = createRequestController();
-  const { signal } = controller;
-
-  isScanningRequest.value = true;
-
-  try {
-    const status = await store.client.value.getScanStatus({ signal });
-    if (myGeneration !== generation || signal.aborted || !isConnected.value) {
-      return;
-    }
-    scanStatus.value = status;
-    faultMessage.value = null;
-  } catch (err) {
-    if (
-      myGeneration !== generation ||
-      isAbortError(err, signal) ||
-      !isConnected.value
-    ) {
-      return;
-    }
-    faultMessage.value = formatVfdFault(err);
-  } finally {
-    activeControllers.delete(controller);
-    if (myGeneration === generation) {
-      isScanningRequest.value = false;
-    }
-  }
-}
-
-function toggleAutoPoll(): void {
-  if (!isConnected.value) {
-    return;
-  }
-  if (autoPollEnabled.value) {
-    autoPollEnabled.value = false;
-    if (pollTimer !== null) {
-      window.clearInterval(pollTimer);
-      pollTimer = null;
-    }
-    return;
-  }
-
-  autoPollEnabled.value = true;
-  if (pollTimer !== null) {
-    window.clearInterval(pollTimer);
-    pollTimer = null;
-  }
-  pollTimer = window.setInterval(() => {
-    void refreshScanStatus();
-  }, props.pollIntervalMs);
-}
-
 const unsubscribeDisconnect = store.onDisconnect(() => {
   handleTeardown();
 });
@@ -330,10 +253,6 @@ onMounted(() => {
 
 onUnmounted(() => {
   generation += 1;
-  if (pollTimer !== null) {
-    window.clearInterval(pollTimer);
-    pollTimer = null;
-  }
   abortAllRequests();
   unsubscribeDisconnect();
 });
@@ -374,19 +293,15 @@ onUnmounted(() => {
 
       <div class="vfd-cell">
         <span class="vfd-label">EXTENSIONS</span>
-        <div class="vfd-value">
-          <span v-if="displayedExtensions === null" class="vfd-value--muted">
-            STANDBY
-          </span>
-          <span
-            v-else-if="displayedExtensions.length === 0"
-            class="din-badge din-badge--muted"
-          >
-            NONE
-          </span>
+        <div v-if="displayedExtensions === null" class="vfd-value">
+          <span class="vfd-value--muted">STANDBY</span>
+        </div>
+        <div v-else-if="displayedExtensions.length === 0" class="vfd-value">
+          <span class="din-badge din-badge--muted">NONE</span>
+        </div>
+        <div v-else class="vfd-value">
           <span
             v-for="ext in displayedExtensions"
-            v-else
             :key="ext.name"
             class="din-badge din-badge--amber"
           >
@@ -397,84 +312,65 @@ onUnmounted(() => {
 
       <div class="vfd-cell">
         <span class="vfd-label">OPERATOR</span>
-        <div class="vfd-value">
-          <span v-if="!isConnected" class="vfd-value--muted">
-            NOT AUTHENTICATED
+        <div v-if="!isConnected" class="vfd-value">
+          <span class="vfd-value--muted">NOT AUTHENTICATED</span>
+        </div>
+        <div v-else-if="sessionInfo" class="vfd-value">
+          <span class="vfd-value--green">{{ sessionInfo.user.username }}</span>
+          <span
+            v-if="sessionInfo.tokenInfo"
+            class="din-badge din-badge--amber"
+          >
+            TOKEN: {{ sessionInfo.tokenInfo.username }}
           </span>
-          <template v-else-if="sessionInfo">
-            <span class="vfd-value--green">{{ sessionInfo.user.username }}</span>
-            <span
-              v-if="sessionInfo.tokenInfo"
-              class="din-badge din-badge--amber"
-            >
-              TOKEN: {{ sessionInfo.tokenInfo.username }}
-            </span>
-            <span
-              v-for="role in activeUserRoles"
-              :key="role"
-              class="din-badge din-badge--green"
-            >
-              {{ role }}
-            </span>
-            <span
-              v-if="activeUserRoles.length === 0"
-              class="din-badge din-badge--muted"
-            >
-              NO ROLES
-            </span>
-          </template>
-          <span v-else-if="isHydrating" class="vfd-value--muted">
-            VERIFYING...
+          <span
+            v-for="role in activeUserRoles"
+            :key="role"
+            class="din-badge din-badge--green"
+          >
+            {{ role }}
           </span>
-          <span v-else class="vfd-value--muted">--</span>
+          <span
+            v-if="activeUserRoles.length === 0"
+            class="din-badge din-badge--muted"
+          >
+            NO ROLES
+          </span>
+        </div>
+        <div v-else-if="isHydrating" class="vfd-value">
+          <span class="vfd-value--muted">VERIFYING...</span>
+        </div>
+        <div v-else class="vfd-value">
+          <span class="vfd-value--muted">--</span>
         </div>
       </div>
 
       <div class="vfd-cell">
         <span class="vfd-label">SCAN STATUS</span>
-        <div class="vfd-value">
-          <span v-if="!isConnected" class="vfd-value--muted">STANDBY</span>
-          <template v-else-if="scanStatus">
-            <span
-              class="din-badge"
-              :class="
-                scanStatus.scanning ? 'din-badge--amber' : 'din-badge--green'
-              "
-            >
-              {{ scanStatus.scanning ? 'SCANNING' : 'IDLE' }}
-            </span>
-            <span>{{ scanStatus.count }} tracks</span>
-            <span class="vfd-value--muted">
-              Last scan: {{ scanStatus.lastScan || 'NEVER' }}
-            </span>
-          </template>
-          <span v-else-if="isHydrating" class="vfd-value--muted">
-            QUERYING...
+        <div v-if="!isConnected" class="vfd-value">
+          <span class="vfd-value--muted">STANDBY</span>
+        </div>
+        <div v-else-if="scanStatus" class="vfd-value">
+          <span
+            class="din-badge"
+            :class="
+              scanStatus.scanning ? 'din-badge--amber' : 'din-badge--green'
+            "
+          >
+            {{ scanStatus.scanning ? 'SCANNING' : 'IDLE' }}
           </span>
-          <span v-else class="vfd-value--muted">--</span>
+          <span>{{ scanStatus.count }} tracks</span>
+          <span class="vfd-value--muted">
+            Last scan: {{ scanStatus.lastScan || 'NEVER' }}
+          </span>
+        </div>
+        <div v-else-if="isHydrating" class="vfd-value">
+          <span class="vfd-value--muted">QUERYING...</span>
+        </div>
+        <div v-else class="vfd-value">
+          <span class="vfd-value--muted">--</span>
         </div>
       </div>
-    </div>
-
-    <div class="vfd-actions">
-      <button
-        type="button"
-        class="din-key din-key--sm"
-        :disabled="!isConnected || isHydrating || isScanningRequest"
-        @click="void refreshScanStatus()"
-      >
-        Refresh Scan
-      </button>
-      <button
-        type="button"
-        class="din-key din-key--sm"
-        :class="{ 'din-key--active': autoPollEnabled }"
-        :aria-pressed="autoPollEnabled"
-        :disabled="!isConnected"
-        @click="toggleAutoPoll"
-      >
-        Auto-Poll: {{ autoPollEnabled ? 'ON' : 'OFF' }}
-      </button>
     </div>
 
     <div v-if="faultMessage !== null" class="vfd-fault" role="alert">

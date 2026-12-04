@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { createConnectionStore } from '../../state/connection';
 import {
   createFakeFetch,
@@ -24,12 +24,8 @@ function createDeferred<T>(): {
   return { promise, resolve };
 }
 
-afterEach(() => {
-  vi.useRealTimers();
-});
-
 describe('StatusVfd', () => {
-  it('renders OFFLINE standby state with disabled controls and zero network calls when disconnected', async () => {
+  it('renders OFFLINE standby state with zero buttons and zero network calls when disconnected', async () => {
     const fake = createFakeFetch();
     const store = createConnectionStore({
       storage: createMemoryStorage(),
@@ -50,13 +46,9 @@ describe('StatusVfd', () => {
     expect(wrapper.find('.led--off').exists()).toBe(true);
     expect(wrapper.text()).toContain('OFFLINE');
     expect(wrapper.text()).toContain('NOT AUTHENTICATED');
+    expect(wrapper.text()).toContain('STANDBY');
     expect(wrapper.text()).toContain('apiKeyAuthentication v1');
-
-    const refreshButton = wrapper.get('button:nth-of-type(1)');
-    const autoPollButton = wrapper.get('button:nth-of-type(2)');
-    expect((refreshButton.element as HTMLButtonElement).disabled).toBe(true);
-    expect((autoPollButton.element as HTMLButtonElement).disabled).toBe(true);
-    expect(autoPollButton.attributes('aria-pressed')).toBe('false');
+    expect(wrapper.findAll('button')).toHaveLength(0);
 
     wrapper.unmount();
   });
@@ -116,6 +108,7 @@ describe('StatusVfd', () => {
     ]);
     expect(new URL(fake.requests[0].url).searchParams.get('apiKey')).toBe('key-123');
 
+    expect(wrapper.findAll('button')).toHaveLength(0);
     expect(wrapper.find('.led--online').exists()).toBe(true);
     expect(wrapper.text()).toContain('ONLINE');
     expect(wrapper.text()).toContain('headunit');
@@ -232,12 +225,104 @@ describe('StatusVfd', () => {
     ]);
     expect(wrapper.text()).toContain('carol');
     expect(wrapper.text()).toContain('TOKEN: carol-key');
+    expect(wrapper.text()).toContain('apiKeyAuthentication v1');
     expect(wrapper.text()).toContain('15 tracks');
 
     wrapper.unmount();
   });
 
-  it('updates scanning LED on manual refresh, shows .led--fault alert on failure, and clears fault on subsequent success', async () => {
+  it('reuses verifiedSession and probedExtensions props when mounted already connected', async () => {
+    const fake = createFakeFetch([
+      makeJsonResponse(
+        makeSubsonicOkEnvelope({
+          scanStatus: makeScanStatus({ scanning: false, count: 19 }),
+        }),
+      ),
+    ]);
+    const store = createConnectionStore({
+      storage: createMemoryStorage(),
+      fetch: fake.fetch,
+    });
+    store.connect({
+      serverUrl: 'http://localhost:4533',
+      auth: { mode: 'apiKey', apiKey: 'key-carol' },
+    });
+
+    const wrapper = mount(StatusVfd, {
+      props: {
+        connection: store,
+        verifiedSession: {
+          server: makeSubsonicOkEnvelope()['subsonic-response'],
+          user: makeUser({ username: 'carol', streamRole: true }),
+          tokenInfo: { username: 'carol-key' },
+        },
+        probedExtensions: [
+          makeOpenSubsonicExtension({ name: 'apiKeyAuthentication', versions: [1] }),
+        ],
+      },
+    });
+    await flushPromises();
+
+    expect(fake.requests.map((r) => new URL(r.url).pathname)).toEqual([
+      '/rest/getScanStatus',
+    ]);
+    expect(wrapper.text()).toContain('carol');
+    expect(wrapper.text()).toContain('TOKEN: carol-key');
+    expect(wrapper.text()).toContain('apiKeyAuthentication v1');
+    expect(wrapper.text()).toContain('19 tracks');
+
+    wrapper.unmount();
+  });
+
+  it('fetches only getOpenSubsonicExtensions and getScanStatus when mounted connected with verifiedSession and probedExtensions null', async () => {
+    const fake = createFakeFetch([
+      makeJsonResponse(
+        makeSubsonicOkEnvelope({
+          openSubsonicExtensions: [
+            makeOpenSubsonicExtension({ name: 'formPost', versions: [1] }),
+          ],
+        }),
+      ),
+      makeJsonResponse(
+        makeSubsonicOkEnvelope({
+          scanStatus: makeScanStatus({ scanning: false, count: 33 }),
+        }),
+      ),
+    ]);
+    const store = createConnectionStore({
+      storage: createMemoryStorage(),
+      fetch: fake.fetch,
+    });
+    store.connect({
+      serverUrl: 'http://localhost:4533',
+      auth: { mode: 'apiKey', apiKey: 'key-carol' },
+    });
+
+    const wrapper = mount(StatusVfd, {
+      props: {
+        connection: store,
+        verifiedSession: {
+          server: makeSubsonicOkEnvelope()['subsonic-response'],
+          user: makeUser({ username: 'carol', streamRole: true }),
+          tokenInfo: { username: 'carol-key' },
+        },
+        probedExtensions: null,
+      },
+    });
+    await flushPromises();
+
+    expect(fake.requests.map((r) => new URL(r.url).pathname)).toEqual([
+      '/rest/getOpenSubsonicExtensions',
+      '/rest/getScanStatus',
+    ]);
+    expect(wrapper.text()).toContain('carol');
+    expect(wrapper.text()).toContain('formPost v1');
+    expect(wrapper.text()).toContain('33 tracks');
+
+    wrapper.unmount();
+  });
+
+  it('displays .led--scanning and SCANNING badge when getScanStatus reports an active scan', async () => {
     const fake = createFakeFetch([
       makeJsonResponse(makeSubsonicOkEnvelope()),
       makeJsonResponse(makeSubsonicOkEnvelope({ user: makeUser() })),
@@ -245,18 +330,7 @@ describe('StatusVfd', () => {
       makeJsonResponse(makeSubsonicOkEnvelope({ openSubsonicExtensions: [] })),
       makeJsonResponse(
         makeSubsonicOkEnvelope({
-          scanStatus: makeScanStatus({ scanning: false, count: 42 }),
-        }),
-      ),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
           scanStatus: makeScanStatus({ scanning: true, count: 128 }),
-        }),
-      ),
-      makeJsonResponse(makeSubsonicErrorEnvelope(0, 'Scanner unavailable')),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          scanStatus: makeScanStatus({ scanning: false, count: 130 }),
         }),
       ),
     ]);
@@ -273,58 +347,22 @@ describe('StatusVfd', () => {
     const wrapper = mount(StatusVfd, {
       props: { connection: store },
     });
-    await flushPromises();
-
-    const refreshButton = wrapper.get('button:nth-of-type(1)');
-    await refreshButton.trigger('click');
     await flushPromises();
 
     expect(wrapper.find('.led--scanning').exists()).toBe(true);
     expect(wrapper.text()).toContain('SCANNING');
     expect(wrapper.text()).toContain('128 tracks');
 
-    await refreshButton.trigger('click');
-    await flushPromises();
-
-    expect(wrapper.find('.led--fault').exists()).toBe(true);
-    const faultBanner = wrapper.get('[role="alert"]');
-    expect(faultBanner.classes()).toContain('vfd-fault');
-    expect(faultBanner.text()).toContain('Subsonic error 0: Scanner unavailable');
-
-    await refreshButton.trigger('click');
-    await flushPromises();
-
-    expect(wrapper.find('.led--fault').exists()).toBe(false);
-    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
-    expect(wrapper.find('.led--online').exists()).toBe(true);
-    expect(wrapper.text()).toContain('130 tracks');
-
     wrapper.unmount();
   });
 
-  it('polls scan status on interval ticks when auto-poll is enabled and stops on disconnect', async () => {
-    vi.useFakeTimers();
-
+  it('shows .led--fault and inline alert on Subsonic error and clears fault on disconnect', async () => {
     const fake = createFakeFetch([
       makeJsonResponse(makeSubsonicOkEnvelope()),
       makeJsonResponse(makeSubsonicOkEnvelope({ user: makeUser() })),
       makeJsonResponse(makeSubsonicOkEnvelope({ tokenInfo: { username: 'alice' } })),
       makeJsonResponse(makeSubsonicOkEnvelope({ openSubsonicExtensions: [] })),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          scanStatus: makeScanStatus({ scanning: false, count: 10 }),
-        }),
-      ),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          scanStatus: makeScanStatus({ scanning: true, count: 20 }),
-        }),
-      ),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          scanStatus: makeScanStatus({ scanning: false, count: 30 }),
-        }),
-      ),
+      makeJsonResponse(makeSubsonicErrorEnvelope(0, 'Scanner unavailable')),
     ]);
 
     const store = createConnectionStore({
@@ -340,156 +378,21 @@ describe('StatusVfd', () => {
       props: { connection: store },
     });
     await flushPromises();
-    expect(fake.requests).toHaveLength(5);
 
-    const autoPollButton = wrapper.get('button:nth-of-type(2)');
-    expect(autoPollButton.attributes('aria-pressed')).toBe('false');
-    await autoPollButton.trigger('click');
-    expect(autoPollButton.attributes('aria-pressed')).toBe('true');
-
-    await vi.advanceTimersByTimeAsync(5000);
-    await flushPromises();
-    expect(fake.requests).toHaveLength(6);
-    expect(wrapper.text()).toContain('20 tracks');
-
-    await vi.advanceTimersByTimeAsync(5000);
-    await flushPromises();
-    expect(fake.requests).toHaveLength(7);
-    expect(wrapper.text()).toContain('30 tracks');
+    expect(wrapper.find('.led--fault').exists()).toBe(true);
+    expect(wrapper.text()).toContain('FAULT');
+    const faultBanner = wrapper.get('[role="alert"]');
+    expect(faultBanner.classes()).toContain('vfd-fault');
+    expect(faultBanner.text()).toContain('Subsonic error 0: Scanner unavailable');
 
     store.disconnect();
     await flushPromises();
 
     expect(wrapper.find('.led--off').exists()).toBe(true);
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     expect(wrapper.text()).toContain('OFFLINE');
-    expect(autoPollButton.attributes('aria-pressed')).toBe('false');
-    expect(vi.getTimerCount()).toBe(0);
-
-    await vi.advanceTimersByTimeAsync(20000);
-    await flushPromises();
-    expect(fake.requests).toHaveLength(7);
-
-    wrapper.unmount();
-  });
-
-  it('clears auto-poll interval and stops requests when unmounted', async () => {
-    vi.useFakeTimers();
-
-    const fake = createFakeFetch([
-      makeJsonResponse(makeSubsonicOkEnvelope()),
-      makeJsonResponse(makeSubsonicOkEnvelope({ user: makeUser() })),
-      makeJsonResponse(makeSubsonicOkEnvelope({ tokenInfo: { username: 'alice' } })),
-      makeJsonResponse(makeSubsonicOkEnvelope({ openSubsonicExtensions: [] })),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          scanStatus: makeScanStatus({ scanning: false, count: 10 }),
-        }),
-      ),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          scanStatus: makeScanStatus({ scanning: false, count: 11 }),
-        }),
-      ),
-    ]);
-
-    const store = createConnectionStore({
-      storage: createMemoryStorage(),
-      fetch: fake.fetch,
-    });
-    store.connect({
-      serverUrl: 'http://localhost:4533',
-      auth: { mode: 'apiKey', apiKey: 'key-123' },
-    });
-
-    const wrapper = mount(StatusVfd, {
-      props: { connection: store },
-    });
-    await flushPromises();
-
-    await wrapper.get('button:nth-of-type(2)').trigger('click');
-    await vi.advanceTimersByTimeAsync(5000);
-    await flushPromises();
-    expect(fake.requests).toHaveLength(6);
-    expect(vi.getTimerCount()).toBe(1);
-
-    wrapper.unmount();
-    expect(vi.getTimerCount()).toBe(0);
-
-    await vi.advanceTimersByTimeAsync(20000);
-    await flushPromises();
-    expect(fake.requests).toHaveLength(6);
-  });
-
-  it('skips overlapping auto-poll ticks while a scan request is already in flight', async () => {
-    vi.useFakeTimers();
-
-    const inFlightScan = createDeferred<Response>();
-    let pollScanAttempt = 0;
-
-    const fake = createFakeFetch((req) => {
-      const pathname = new URL(req.url).pathname;
-      if (pathname === '/rest/ping') {
-        return makeJsonResponse(makeSubsonicOkEnvelope());
-      }
-      if (pathname === '/rest/getUser') {
-        return makeJsonResponse(makeSubsonicOkEnvelope({ user: makeUser() }));
-      }
-      if (pathname === '/rest/tokenInfo') {
-        return makeJsonResponse(
-          makeSubsonicOkEnvelope({ tokenInfo: { username: 'alice' } }),
-        );
-      }
-      if (pathname === '/rest/getOpenSubsonicExtensions') {
-        return makeJsonResponse(
-          makeSubsonicOkEnvelope({ openSubsonicExtensions: [] }),
-        );
-      }
-      if (pathname === '/rest/getScanStatus') {
-        pollScanAttempt += 1;
-        if (pollScanAttempt === 1) {
-          return makeJsonResponse(
-            makeSubsonicOkEnvelope({
-              scanStatus: makeScanStatus({ scanning: false, count: 50 }),
-            }),
-          );
-        }
-        return inFlightScan.promise;
-      }
-      throw new Error(`Unexpected request: ${pathname}`);
-    });
-
-    const store = createConnectionStore({
-      storage: createMemoryStorage(),
-      fetch: fake.fetch,
-    });
-    store.connect({
-      serverUrl: 'http://localhost:4533',
-      auth: { mode: 'apiKey', apiKey: 'key-123' },
-    });
-
-    const wrapper = mount(StatusVfd, {
-      props: { connection: store },
-    });
-    await flushPromises();
-    expect(fake.requests).toHaveLength(5);
-
-    await wrapper.get('button:nth-of-type(2)').trigger('click');
-
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(fake.requests).toHaveLength(6);
-
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(fake.requests).toHaveLength(6);
-
-    inFlightScan.resolve(
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          scanStatus: makeScanStatus({ scanning: false, count: 55 }),
-        }),
-      ),
-    );
-    await flushPromises();
-    expect(wrapper.text()).toContain('55 tracks');
+    expect(wrapper.text()).toContain('NOT AUTHENTICATED');
+    expect(wrapper.text()).toContain('STANDBY');
 
     wrapper.unmount();
   });
@@ -519,12 +422,18 @@ describe('StatusVfd', () => {
     wrapper.unmount();
   });
 
-  it('discards stale in-flight hydration responses on disconnect', async () => {
+  it('aborts in-flight AbortSignal and discards stale response on disconnect', async () => {
     const deferredPing = createDeferred<Response>();
+    let capturedSignal: AbortSignal | undefined;
     const fake = createFakeFetch(() => deferredPing.promise);
+    const trackingFetch: typeof fetch = (input, init) => {
+      capturedSignal = init?.signal ?? undefined;
+      return fake.fetch(input, init);
+    };
+
     const store = createConnectionStore({
       storage: createMemoryStorage(),
-      fetch: fake.fetch,
+      fetch: trackingFetch,
     });
     store.connect({
       serverUrl: 'http://localhost:4533',
@@ -536,8 +445,12 @@ describe('StatusVfd', () => {
     });
     await flushPromises();
     expect(fake.requests).toHaveLength(1);
+    expect(capturedSignal).toBeDefined();
+    expect(capturedSignal!.aborted).toBe(false);
 
     store.disconnect();
+    expect(capturedSignal!.aborted).toBe(true);
+
     deferredPing.resolve(makeJsonResponse(makeSubsonicOkEnvelope()));
     await flushPromises();
 
@@ -549,49 +462,18 @@ describe('StatusVfd', () => {
     wrapper.unmount();
   });
 
-  it('re-hydrates missing extensions on manual refresh after a transient extension-fetch failure', async () => {
-    const fake = createFakeFetch([
-      makeJsonResponse(makeSubsonicOkEnvelope()),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          user: makeUser({ username: 'alice', streamRole: true }),
-        }),
-      ),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({ tokenInfo: { username: 'alice-key' } }),
-      ),
-      makeJsonResponse(
-        makeSubsonicErrorEnvelope(0, 'Extensions temporarily unavailable'),
-      ),
-      makeJsonResponse(makeSubsonicOkEnvelope()),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          user: makeUser({ username: 'alice', streamRole: true }),
-        }),
-      ),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({ tokenInfo: { username: 'alice-key' } }),
-      ),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          openSubsonicExtensions: [
-            makeOpenSubsonicExtension({
-              name: 'apiKeyAuthentication',
-              versions: [1],
-            }),
-          ],
-        }),
-      ),
-      makeJsonResponse(
-        makeSubsonicOkEnvelope({
-          scanStatus: makeScanStatus({ scanning: false, count: 99 }),
-        }),
-      ),
-    ]);
+  it('aborts in-flight AbortSignal and ignores late resolution on unmount', async () => {
+    const deferredPing = createDeferred<Response>();
+    let capturedSignal: AbortSignal | undefined;
+    const fake = createFakeFetch(() => deferredPing.promise);
+    const trackingFetch: typeof fetch = (input, init) => {
+      capturedSignal = init?.signal ?? undefined;
+      return fake.fetch(input, init);
+    };
 
     const store = createConnectionStore({
       storage: createMemoryStorage(),
-      fetch: fake.fetch,
+      fetch: trackingFetch,
     });
     store.connect({
       serverUrl: 'http://localhost:4533',
@@ -602,22 +484,15 @@ describe('StatusVfd', () => {
       props: { connection: store },
     });
     await flushPromises();
-
-    expect(wrapper.find('.led--fault').exists()).toBe(true);
-    expect(wrapper.get('[role="alert"]').text()).toContain(
-      'Extensions temporarily unavailable',
-    );
-    expect(wrapper.text()).toContain('STANDBY');
-
-    const refreshButton = wrapper.get('button:nth-of-type(1)');
-    await refreshButton.trigger('click');
-    await flushPromises();
-
-    expect(wrapper.find('.led--fault').exists()).toBe(false);
-    expect(wrapper.find('.led--online').exists()).toBe(true);
-    expect(wrapper.text()).toContain('apiKeyAuthentication v1');
-    expect(wrapper.text()).toContain('99 tracks');
+    expect(fake.requests).toHaveLength(1);
+    expect(capturedSignal).toBeDefined();
+    expect(capturedSignal!.aborted).toBe(false);
 
     wrapper.unmount();
+    expect(capturedSignal!.aborted).toBe(true);
+
+    deferredPing.resolve(makeJsonResponse(makeSubsonicOkEnvelope()));
+    await flushPromises();
+    expect(fake.requests).toHaveLength(1);
   });
 });

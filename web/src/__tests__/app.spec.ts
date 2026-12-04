@@ -35,8 +35,22 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function createDeferred<T>(): {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+} {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
 function createRoutingFakeFetch(
-  overrides: Record<string, (req: RecordedRequest) => Response> = {},
+  overrides: Record<
+    string,
+    (req: RecordedRequest) => Response | Promise<Response>
+  > = {},
 ) {
   return createFakeFetch((req) => {
     const pathname = new URL(req.url).pathname;
@@ -191,10 +205,22 @@ describe('App', () => {
     });
 
     try {
-      expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
+      const dialog = wrapper.get('#headunit-connection-dialog');
+      expect(
+        dialog.find('section[aria-label="Server and scan status"]').exists(),
+      ).toBe(true);
+      expect(
+        wrapper
+          .get('.din-chassis')
+          .find('section[aria-label="Server and scan status"]')
+          .exists(),
+      ).toBe(false);
 
       await wrapper.get('button[aria-label="Close"]').trigger('click');
       expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+      expect(
+        wrapper.find('section[aria-label="Server and scan status"]').exists(),
+      ).toBe(false);
 
       const headerConnButton = wrapper.get(
         'button[aria-controls="headunit-connection-dialog"]',
@@ -203,12 +229,18 @@ describe('App', () => {
 
       await headerConnButton.trigger('click');
       expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
+      expect(
+        wrapper
+          .get('#headunit-connection-dialog')
+          .find('section[aria-label="Server and scan status"]')
+          .exists(),
+      ).toBe(true);
     } finally {
       wrapper.unmount();
     }
   });
 
-  it('connects via modal AuthBay (auto-closing), hydrates StatusVfd, and re-opens modal on Disconnect', async () => {
+  it('connects via modal AuthBay (auto-closing), hydrates modal StatusVfd on open, and resets on Disconnect', async () => {
     const storage = createMemoryStorage();
     const fake = createRoutingFakeFetch();
     const connection = createConnectionStore({
@@ -221,11 +253,20 @@ describe('App', () => {
     });
 
     try {
-      const vfd = wrapper.get('section[aria-label="Server and scan status"]');
-      expect(vfd.text()).toContain('OFFLINE');
-      expect(vfd.find('.led--off').exists()).toBe(true);
+      const initialDialog = wrapper.get('#headunit-connection-dialog');
+      const initialVfd = initialDialog.get(
+        'section[aria-label="Server and scan status"]',
+      );
+      expect(initialVfd.text()).toContain('OFFLINE');
+      expect(initialVfd.find('.led--off').exists()).toBe(true);
+      expect(initialVfd.findAll('button')).toHaveLength(0);
+      expect(
+        wrapper
+          .get('.din-chassis')
+          .find('section[aria-label="Server and scan status"]')
+          .exists(),
+      ).toBe(false);
 
-      expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
       await wrapper
         .get('#auth-server-url')
         .setValue('https://music.example.com/');
@@ -235,48 +276,59 @@ describe('App', () => {
         .trigger('submit');
       await flushPromises();
 
-      const requestedPaths = fake.requests.map(
+      const connectPaths = fake.requests.map(
         (req) => new URL(req.url).pathname,
       );
-      expect(requestedPaths.slice(0, 3)).toEqual([
+      expect(connectPaths.slice(0, 3)).toEqual([
         '/rest/ping',
         '/rest/getUser',
         '/rest/tokenInfo',
       ]);
-      expect(requestedPaths).toContain('/rest/getOpenSubsonicExtensions');
-      expect(requestedPaths).toContain('/rest/getScanStatus');
-      expect(requestedPaths).toContain('/rest/getAlbumList2');
-      expect(requestedPaths).not.toContain('/rest/getCoverArt');
-      expect(requestedPaths).toHaveLength(6);
+      expect(connectPaths).toContain('/rest/getAlbumList2');
+      expect(connectPaths).not.toContain('/rest/getCoverArt');
+      expect(connectPaths).toHaveLength(4);
 
       expect(connection.isConnected.value).toBe(true);
       expect(storage.getItem(CONNECTION_STORAGE_KEY)).not.toBeNull();
-      // Modal auto-closes upon successful connection.
+      // Modal auto-closes upon successful connection, unmounting modal StatusVfd.
       expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
-
-      expect(vfd.find('.led--online').exists()).toBe(true);
-      expect(vfd.text()).toContain('ONLINE');
-      expect(vfd.text()).toContain('alice');
-      expect(vfd.text()).toContain('TOKEN: alice-key');
-      expect(vfd.text()).toContain('ADMIN');
-      expect(vfd.text()).toContain('STREAM');
-      expect(vfd.text()).toContain('128 tracks');
-      expect(vfd.text()).toContain('apiKeyAuthentication v1');
+      expect(
+        wrapper.find('section[aria-label="Server and scan status"]').exists(),
+      ).toBe(false);
+      expect(wrapper.get('.din-header').text()).toContain('ONLINE');
 
       const inspectorToggle = wrapper.get(
         'button[aria-controls="headunit-inspector-drawer"]',
       );
-      expect(inspectorToggle.text()).toContain('6');
+      expect(inspectorToggle.text()).toContain('4');
 
-      // Re-open Connection modal via header button to inspect/disconnect.
+      // Re-open Connection modal via header button to hydrate StatusVfd and inspect/disconnect.
       const headerConnButton = wrapper.get(
         'button[aria-controls="headunit-connection-dialog"]',
       );
       expect(headerConnButton.text()).toBe('Connection');
       await headerConnButton.trigger('click');
+      await flushPromises();
 
-      const dialog = wrapper.get('[role="dialog"]');
+      const reopenPaths = fake.requests.map((req) => new URL(req.url).pathname);
+      expect(reopenPaths).toContain('/rest/getOpenSubsonicExtensions');
+      expect(reopenPaths).toContain('/rest/getScanStatus');
+      expect(reopenPaths).toHaveLength(6);
+
+      const dialog = wrapper.get('#headunit-connection-dialog');
       expect(dialog.text()).toContain('https://music.example.com');
+      const modalVfd = dialog.get(
+        'section[aria-label="Server and scan status"]',
+      );
+      expect(modalVfd.findAll('button')).toHaveLength(0);
+      expect(modalVfd.find('.led--online').exists()).toBe(true);
+      expect(modalVfd.text()).toContain('ONLINE');
+      expect(modalVfd.text()).toContain('alice');
+      expect(modalVfd.text()).toContain('TOKEN: alice-key');
+      expect(modalVfd.text()).toContain('ADMIN');
+      expect(modalVfd.text()).toContain('STREAM');
+      expect(modalVfd.text()).toContain('128 tracks');
+      expect(modalVfd.text()).toContain('apiKeyAuthentication v1');
 
       const disconnectButton = dialog
         .findAll('button')
@@ -287,9 +339,12 @@ describe('App', () => {
 
       expect(connection.isConnected.value).toBe(false);
       expect(storage.getItem(CONNECTION_STORAGE_KEY)).toBeNull();
-      expect(vfd.find('.led--off').exists()).toBe(true);
-      expect(vfd.text()).toContain('OFFLINE');
-      expect(vfd.text()).toContain('NOT AUTHENTICATED');
+      const disconnectedVfd = wrapper
+        .get('#headunit-connection-dialog')
+        .get('section[aria-label="Server and scan status"]');
+      expect(disconnectedVfd.find('.led--off').exists()).toBe(true);
+      expect(disconnectedVfd.text()).toContain('OFFLINE');
+      expect(disconnectedVfd.text()).toContain('NOT AUTHENTICATED');
       // Modal remains open on disconnect so the user can reconnect cleanly.
       expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
       expect(fake.requests).toHaveLength(6);
@@ -298,7 +353,7 @@ describe('App', () => {
     }
   });
 
-  it('reuses probed extensions on connect and resets StatusVfd EXTENSIONS to STANDBY on disconnect', async () => {
+  it('shows probed extensions immediately in modal StatusVfd, reuses them on reopen, and resets EXTENSIONS to STANDBY on disconnect', async () => {
     const storage = createMemoryStorage();
     const fake = createRoutingFakeFetch({
       '/rest/getUser': () =>
@@ -334,10 +389,28 @@ describe('App', () => {
       await probeButton!.trigger('click');
       await flushPromises();
 
+      const disconnectedExtensionsCell = wrapper
+        .get('#headunit-connection-dialog')
+        .get('section[aria-label="Server and scan status"]')
+        .findAll('.vfd-cell')
+        .find((cell) => cell.text().includes('EXTENSIONS'));
+      expect(disconnectedExtensionsCell).toBeDefined();
+      expect(disconnectedExtensionsCell!.text()).toContain(
+        'apiKeyAuthentication v1',
+      );
+
       await wrapper.get('#auth-api-key').setValue('test-api-key');
       await wrapper
         .get('section[aria-label="Connection and Authentication"] form')
         .trigger('submit');
+      await flushPromises();
+
+      expect(fake.requests).toHaveLength(5);
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+
+      await wrapper
+        .get('button[aria-controls="headunit-connection-dialog"]')
+        .trigger('click');
       await flushPromises();
 
       const requestedPaths = fake.requests.map(
@@ -355,19 +428,18 @@ describe('App', () => {
       expect(requestedPaths).not.toContain('/rest/getCoverArt');
       expect(requestedPaths).toHaveLength(6);
 
-      const vfd = wrapper.get('section[aria-label="Server and scan status"]');
-      const extensionsCell = vfd
+      const modalVfd = wrapper
+        .get('#headunit-connection-dialog')
+        .get('section[aria-label="Server and scan status"]');
+      const extensionsCell = modalVfd
         .findAll('.vfd-cell')
         .find((cell) => cell.text().includes('EXTENSIONS'));
       expect(extensionsCell).toBeDefined();
       expect(extensionsCell!.text()).toContain('apiKeyAuthentication v1');
-
-      await wrapper
-        .get('button[aria-controls="headunit-connection-dialog"]')
-        .trigger('click');
+      expect(modalVfd.text()).toContain('64 tracks');
 
       const disconnectButton = wrapper
-        .get('[role="dialog"]')
+        .get('#headunit-connection-dialog')
         .findAll('button')
         .find((btn) => btn.text() === 'Disconnect');
       expect(disconnectButton).toBeDefined();
@@ -375,9 +447,102 @@ describe('App', () => {
       await flushPromises();
 
       expect(connection.isConnected.value).toBe(false);
-      expect(extensionsCell!.text()).toContain('STANDBY');
-      expect(extensionsCell!.text()).not.toContain('apiKeyAuthentication');
+      const resetExtensionsCell = wrapper
+        .get('#headunit-connection-dialog')
+        .get('section[aria-label="Server and scan status"]')
+        .findAll('.vfd-cell')
+        .find((cell) => cell.text().includes('EXTENSIONS'));
+      expect(resetExtensionsCell!.text()).toContain('STANDBY');
+      expect(resetExtensionsCell!.text()).not.toContain('apiKeyAuthentication');
       expect(fake.requests).toHaveLength(6);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('fetches fresh extensions for Server B when Server A was probed before changing server URL and connecting', async () => {
+    const storage = createMemoryStorage();
+    const fake = createRoutingFakeFetch({
+      '/rest/getOpenSubsonicExtensions': (req) => {
+        const host = new URL(req.url).host;
+        if (host === 'server-a.example.com') {
+          return makeJsonResponse(
+            makeSubsonicOkEnvelope({
+              openSubsonicExtensions: [
+                makeOpenSubsonicExtension({ name: 'songLyrics', versions: [1] }),
+              ],
+            }),
+          );
+        }
+        return makeJsonResponse(
+          makeSubsonicOkEnvelope({
+            openSubsonicExtensions: [
+              makeOpenSubsonicExtension({
+                name: 'apiKeyAuthentication',
+                versions: [1],
+              }),
+            ],
+          }),
+        );
+      },
+    });
+    const connection = createConnectionStore({
+      storage,
+      fetch: fake.fetch,
+    });
+
+    const wrapper = mount(App, {
+      props: { connection },
+    });
+
+    try {
+      await wrapper
+        .get('#auth-server-url')
+        .setValue('https://server-a.example.com/');
+      const probeButton = wrapper
+        .findAll('button')
+        .find((btn) => btn.text().includes('Probe Server'));
+      expect(probeButton).toBeDefined();
+      await probeButton!.trigger('click');
+      await flushPromises();
+
+      const modalVfdBeforeConnect = wrapper
+        .get('#headunit-connection-dialog')
+        .get('section[aria-label="Server and scan status"]');
+      expect(modalVfdBeforeConnect.text()).toContain('songLyrics v1');
+
+      await wrapper
+        .get('#auth-server-url')
+        .setValue('https://server-b.example.com/');
+      await wrapper.get('#auth-api-key').setValue('server-b-key');
+      await wrapper
+        .get('section[aria-label="Connection and Authentication"] form')
+        .trigger('submit');
+      await flushPromises();
+
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+
+      await wrapper
+        .get('button[aria-controls="headunit-connection-dialog"]')
+        .trigger('click');
+      await flushPromises();
+
+      const extensionRequests = fake.requests.filter(
+        (req) => new URL(req.url).pathname === '/rest/getOpenSubsonicExtensions',
+      );
+      expect(extensionRequests).toHaveLength(2);
+      expect(new URL(extensionRequests[0].url).host).toBe(
+        'server-a.example.com',
+      );
+      expect(new URL(extensionRequests[1].url).host).toBe(
+        'server-b.example.com',
+      );
+
+      const modalVfdAfterReopen = wrapper
+        .get('#headunit-connection-dialog')
+        .get('section[aria-label="Server and scan status"]');
+      expect(modalVfdAfterReopen.text()).toContain('apiKeyAuthentication v1');
+      expect(modalVfdAfterReopen.text()).not.toContain('songLyrics');
     } finally {
       wrapper.unmount();
     }
@@ -624,8 +789,10 @@ describe('App', () => {
         .trigger('submit');
       await flushPromises();
 
-      const vfd = wrapper.get('section[aria-label="Server and scan status"]');
-      expect(vfd.text()).toContain('ONLINE');
+      expect(wrapper.get('.din-header').text()).toContain('ONLINE');
+      expect(
+        wrapper.find('section[aria-label="Server and scan status"]').exists(),
+      ).toBe(false);
       expect(wrapper.get('#panel-library').text()).toContain('Sample Album');
 
       // Switch to SEARCH, execute search3, and navigate artist -> album -> track.
@@ -681,19 +848,29 @@ describe('App', () => {
       expect(deck.text()).toContain('Boards of Canada — Roygbiv');
       expect(deck.text()).toContain('PLAYING');
 
-      // Disconnect resets VFD, storage, audio src, and re-opens Connection modal.
+      // Re-open Connection modal, verify hydrated StatusVfd, then Disconnect to reset VFD, storage, and audio src.
       await wrapper
         .get('button[aria-controls="headunit-connection-dialog"]')
         .trigger('click');
+      await flushPromises();
+
+      const modalVfd = wrapper
+        .get('#headunit-connection-dialog')
+        .get('section[aria-label="Server and scan status"]');
+      expect(modalVfd.text()).toContain('ONLINE');
+
       const disconnectButton = wrapper
-        .get('[role="dialog"]')
+        .get('#headunit-connection-dialog')
         .findAll('button')
         .find((btn) => btn.text() === 'Disconnect');
       expect(disconnectButton).toBeDefined();
       await disconnectButton!.trigger('click');
       await flushPromises();
 
-      expect(vfd.text()).toContain('OFFLINE');
+      const disconnectedVfd = wrapper
+        .get('#headunit-connection-dialog')
+        .get('section[aria-label="Server and scan status"]');
+      expect(disconnectedVfd.text()).toContain('OFFLINE');
       expect(storage.getItem(CONNECTION_STORAGE_KEY)).toBeNull();
       expect(audioEl.hasAttribute('src')).toBe(false);
       expect(pauseSpy).toHaveBeenCalled();
@@ -903,7 +1080,7 @@ describe('App', () => {
 
       const drawer = wrapper.get('#headunit-inspector-drawer');
       expect(drawer.text()).toContain('API Inspector');
-      expect(drawer.text()).toContain('6 calls');
+      expect(drawer.text()).toContain('4 calls');
 
       const logPanel = drawer.get('#inspector-panel-log');
       expect(logPanel.text()).toContain('ping');
@@ -923,7 +1100,7 @@ describe('App', () => {
     }
   });
 
-  it('renders the audio visualizer bay directly after StatusVfd and before .din-mode-bar', () => {
+  it('renders the audio visualizer bay directly after .din-header and before .din-mode-bar without StatusVfd in .din-chassis', () => {
     const fake = createFakeFetch();
     const connection = createConnectionStore({
       storage: createMemoryStorage(),
@@ -937,20 +1114,23 @@ describe('App', () => {
     try {
       const chassis = wrapper.get('.din-chassis');
       const children = Array.from(chassis.element.children);
-      const statusVfd = wrapper.get('section[aria-label="Server and scan status"]');
+      const header = chassis.get('.din-header');
       const visualizer = wrapper.get('section[aria-label="Audio visualizer"]');
       const visualizerBay = visualizer.element.parentElement;
       const modeBar = wrapper.get('.din-mode-bar');
 
+      expect(
+        chassis.find('section[aria-label="Server and scan status"]').exists(),
+      ).toBe(false);
       expect(visualizerBay).not.toBeNull();
       expect(visualizerBay!.classList.contains('din-visualizer-bay')).toBe(true);
 
-      const statusIndex = children.indexOf(statusVfd.element);
+      const headerIndex = children.indexOf(header.element);
       const visualizerBayIndex = children.indexOf(visualizerBay!);
       const modeBarIndex = children.indexOf(modeBar.element);
 
-      expect(statusIndex).toBeGreaterThanOrEqual(0);
-      expect(visualizerBayIndex).toBe(statusIndex + 1);
+      expect(headerIndex).toBeGreaterThanOrEqual(0);
+      expect(visualizerBayIndex).toBe(headerIndex + 1);
       expect(modeBarIndex).toBe(visualizerBayIndex + 1);
 
       const options = visualizer
@@ -958,6 +1138,67 @@ describe('App', () => {
         .findAll('option')
         .map((opt) => opt.attributes('value'));
       expect(options).toEqual(['spectrum-bars', 'oscilloscope', 'mirror-bars']);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('aborts in-flight StatusVfd hydration when the Connection modal is closed mid-fetch', async () => {
+    const deferredExtensions = createDeferred<Response>();
+    let capturedExtensionsSignal: AbortSignal | undefined;
+
+    const storage = createMemoryStorage({
+      [CONNECTION_STORAGE_KEY]: JSON.stringify({
+        serverUrl: 'https://music.example.com',
+        auth: { mode: 'apiKey', apiKey: 'hydrated-api-key' },
+      }),
+    });
+    const fake = createRoutingFakeFetch({
+      '/rest/getOpenSubsonicExtensions': () => deferredExtensions.promise,
+    });
+    const trackingFetch: typeof fetch = (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (new URL(url).pathname === '/rest/getOpenSubsonicExtensions') {
+        capturedExtensionsSignal = init?.signal ?? undefined;
+      }
+      return fake.fetch(input, init);
+    };
+    const connection = createConnectionStore({
+      storage,
+      fetch: trackingFetch,
+    });
+
+    const wrapper = mount(App, {
+      props: { connection },
+    });
+
+    try {
+      await flushPromises();
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+
+      await wrapper
+        .get('button[aria-controls="headunit-connection-dialog"]')
+        .trigger('click');
+      await flushPromises();
+
+      expect(capturedExtensionsSignal).toBeDefined();
+      expect(capturedExtensionsSignal!.aborted).toBe(false);
+
+      await wrapper.get('button[aria-label="Close"]').trigger('click');
+      await flushPromises();
+
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+      expect(capturedExtensionsSignal!.aborted).toBe(true);
+
+      deferredExtensions.resolve(
+        makeJsonResponse(
+          makeSubsonicOkEnvelope({
+            openSubsonicExtensions: [makeOpenSubsonicExtension()],
+          }),
+        ),
+      );
+      await flushPromises();
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     } finally {
       wrapper.unmount();
     }

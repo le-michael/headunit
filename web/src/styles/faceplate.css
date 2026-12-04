@@ -732,6 +732,7 @@
 }
 
 .din-modal-header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -771,10 +772,20 @@
 }
 
 .din-modal .din-bay {
+  flex-shrink: 0;
   padding: 0.5rem 0.45rem 0.45rem;
   background: transparent;
   border: 0;
   box-shadow: none;
+}
+
+.din-modal .vfd-tube {
+  flex-shrink: 0;
+  margin-top: 0.35rem;
+}
+
+.din-modal .vfd-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 /* Reduced Motion Override */
@@ -808,7 +819,8 @@
     gap: 0.45rem;
   }
 
-  .vfd-grid {
+  .vfd-grid,
+  .din-modal .vfd-grid {
     grid-template-columns: 1fr;
   }
 
