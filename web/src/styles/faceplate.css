@@ -1,20 +1,20 @@
 /*
- * Headunit Classic Winamp 2.x Stacked Window Chrome & Faceplate Components
+ * Headunit Technozen / Nintendo DS PictoChat Chrome Faceplate Components
  */
 
 @keyframes din-led-blink {
   0%,
   100% {
     opacity: 1;
-    box-shadow: 0 0 6px var(--vfd-amber-glow), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    box-shadow: 0 0 6px var(--vfd-amber-glow), inset 0 1px 0 rgba(255, 255, 255, 0.75);
   }
   50% {
-    opacity: 0.35;
-    box-shadow: 0 0 2px var(--vfd-amber-dim), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    opacity: 0.4;
+    box-shadow: 0 0 2px var(--vfd-amber-dim), inset 0 1px 0 rgba(255, 255, 255, 0.35);
   }
 }
 
-/* Outer Desktop Stage & Stacked Winamp 2.x Modular Chassis */
+/* Outer Desktop Stage & Stacked Brushed-Chrome Modular Chassis */
 
 .din-stage {
   width: 100%;
@@ -39,22 +39,22 @@
   background-image:
     repeating-linear-gradient(
       0deg,
-      rgba(255, 255, 255, 0.016) 0px,
-      rgba(255, 255, 255, 0.016) 1px,
-      rgba(0, 0, 0, 0.12) 1px,
-      rgba(0, 0, 0, 0.12) 2px
+      rgba(255, 255, 255, 0.28) 0px,
+      rgba(255, 255, 255, 0.28) 1px,
+      rgba(90, 115, 150, 0.04) 1px,
+      rgba(90, 115, 150, 0.04) 2px
     ),
-    linear-gradient(180deg, var(--chassis-panel) 0%, var(--chassis-dark) 100%);
-  border-top: 2px solid #6e7899;
-  border-left: 2px solid #6e7899;
-  border-right: 2px solid #0b0d14;
-  border-bottom: 2px solid #0b0d14;
+    linear-gradient(180deg, #f4f8fc 0%, #e7eff8 42%, #cbd9ea 100%);
+  border-top: 2px solid var(--chrome-specular);
+  border-left: 2px solid var(--chrome-specular);
+  border-right: 2px solid var(--chrome-shadow);
+  border-bottom: 2px solid var(--chrome-shadow);
   box-shadow:
-    inset 1px 1px 0 rgba(123, 133, 168, 0.25),
-    inset -1px -1px 0 var(--bezel-shadow);
+    inset 1px 1px 0 rgba(255, 255, 255, 0.85),
+    inset -1px -1px 0 rgba(90, 115, 150, 0.35);
 }
 
-/* Iconic Winamp 2.x Horizontal-Ridged Titlebar */
+/* PictoChat Chrome Horizontal-Grooved Titlebar */
 
 .din-header {
   display: flex;
@@ -64,23 +64,23 @@
   gap: 0.5rem 0.75rem;
   padding: 0.35rem 0.55rem;
   border-radius: 0;
-  background-color: #1a1e2e;
+  background-color: var(--chrome-mid);
   background-image:
     repeating-linear-gradient(
       180deg,
-      rgba(240, 196, 70, 0.34) 0px,
-      rgba(240, 196, 70, 0.34) 1px,
-      rgba(13, 15, 24, 0.88) 1px,
-      rgba(13, 15, 24, 0.88) 3px
+      rgba(27, 114, 232, 0.14) 0px,
+      rgba(27, 114, 232, 0.14) 1px,
+      rgba(255, 255, 255, 0.45) 1px,
+      rgba(255, 255, 255, 0.45) 3px
     ),
-    linear-gradient(180deg, #2b314a 0%, #171a29 100%);
-  border-top: 1px solid var(--bezel-highlight);
-  border-left: 1px solid var(--bezel-highlight);
-  border-right: 1px solid var(--bezel-shadow);
-  border-bottom: 2px solid var(--bezel-shadow);
+    linear-gradient(180deg, #ffffff 0%, #e7eff8 45%, #cbd9ea 55%, #dde7f3 100%);
+  border-top: 1px solid var(--chrome-specular);
+  border-left: 1px solid var(--chrome-specular);
+  border-right: 1px solid var(--chrome-shadow);
+  border-bottom: 2px solid var(--chrome-shadow);
   box-shadow:
-    inset 0 1px 0 rgba(201, 164, 59, 0.35),
-    0 1px 0 rgba(110, 120, 153, 0.3);
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
 .din-brand {
@@ -88,12 +88,13 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
-  padding: 0.12rem 0.5rem;
-  background: linear-gradient(180deg, #2d324b 0%, #1b1f30 100%);
-  border-top: 1px solid #6e7899;
-  border-left: 1px solid #6e7899;
-  border-right: 1px solid #0b0d14;
-  border-bottom: 1px solid #0b0d14;
+  padding: 0.14rem 0.52rem;
+  background: linear-gradient(180deg, #ffffff 0%, #e7eff8 48%, #d6e3f2 100%);
+  border-top: 1px solid var(--chrome-specular);
+  border-left: 1px solid var(--chrome-specular);
+  border-right: 1px solid #5a7396;
+  border-bottom: 1px solid #3e5575;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .din-header-actions {
@@ -109,10 +110,8 @@
   font-weight: 700;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--vfd-amber);
-  text-shadow:
-    0 1px 0 #000000,
-    0 0 6px rgba(240, 196, 70, 0.28);
+  color: var(--ds-selection);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
 .din-model-code {
@@ -121,18 +120,18 @@
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--vfd-green);
+  color: var(--ds-mint);
   padding: 0.1rem 0.38rem;
   border-radius: 1px;
-  background: #000000;
-  border-top: 1px solid #090a10;
-  border-left: 1px solid #090a10;
-  border-right: 1px solid #5b6587;
-  border-bottom: 1px solid #5b6587;
-  text-shadow: 0 0 4px rgba(0, 255, 0, 0.3);
+  background: var(--lcd-ice);
+  border-top: 1px solid #5a7396;
+  border-left: 1px solid #5a7396;
+  border-right: 1px solid var(--chrome-specular);
+  border-bottom: 1px solid var(--chrome-specular);
+  box-shadow: inset 1px 1px 2px rgba(69, 93, 128, 0.16);
 }
 
-/* Mode Selector Bar & Tactile Winamp 3D Beveled Keys */
+/* Mode Selector Bar & Liquid Chrome Beveled Keys */
 
 .din-mode-bar {
   display: flex;
@@ -141,12 +140,12 @@
   justify-content: space-between;
   gap: 0.5rem;
   padding: 0.35rem 0.45rem;
-  background: linear-gradient(180deg, var(--chassis-panel) 0%, var(--chassis-dark) 100%);
-  border-top: 1px solid #6e7899;
-  border-left: 1px solid #6e7899;
-  border-right: 1px solid #0b0d14;
-  border-bottom: 2px solid #0b0d14;
-  box-shadow: 0 1px 0 rgba(110, 120, 153, 0.25);
+  background: linear-gradient(180deg, #f4f8fc 0%, #e7eff8 45%, #cbd9ea 100%);
+  border-top: 1px solid var(--chrome-specular);
+  border-left: 1px solid var(--chrome-specular);
+  border-right: 1px solid #5a7396;
+  border-bottom: 2px solid #3e5575;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
 .din-mode-group {
@@ -156,11 +155,12 @@
   gap: 0.25rem;
   padding: 0.2rem;
   border-radius: 1px;
-  background: #0f121d;
-  border-top: 1px solid #07080d;
-  border-left: 1px solid #07080d;
-  border-right: 1px solid #4d5678;
-  border-bottom: 1px solid #4d5678;
+  background: #d3e0ef;
+  border-top: 1px solid #5a7396;
+  border-left: 1px solid #5a7396;
+  border-right: 1px solid var(--chrome-specular);
+  border-bottom: 1px solid var(--chrome-specular);
+  box-shadow: inset 1px 1px 2px rgba(69, 93, 128, 0.22);
 }
 
 .din-key {
@@ -172,21 +172,21 @@
   min-height: 28px;
   padding: 0.28rem 0.7rem;
   border-radius: 1px;
-  border-top: 1px solid #8e98ba;
-  border-left: 1px solid #8e98ba;
-  border-right: 1px solid #10131e;
-  border-bottom: 1px solid #10131e;
-  background: linear-gradient(180deg, #5c6585 0%, #3d445f 52%, #2c3148 100%);
-  color: #eef2ff;
+  border-top: 1px solid var(--chrome-specular);
+  border-left: 1px solid var(--chrome-specular);
+  border-right: 1px solid #5a7396;
+  border-bottom: 1px solid #3e5575;
+  background: linear-gradient(180deg, #ffffff 0%, #e7eff8 45%, #cbd9ea 55%, #dde7f3 100%);
+  color: var(--silkscreen);
   font-family: var(--font-display);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  text-shadow: 0 1px 0 #090b12;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
   box-shadow:
-    inset 1px 1px 0 rgba(255, 255, 255, 0.14),
-    inset -1px -1px 0 rgba(0, 0, 0, 0.35);
+    inset 1px 1px 0 rgba(255, 255, 255, 0.9),
+    inset -1px -1px 0 rgba(90, 115, 150, 0.22);
   transition:
     background 90ms ease,
     border-color 90ms ease,
@@ -195,22 +195,24 @@
 }
 
 .din-key:hover:not(:disabled) {
-  background: linear-gradient(180deg, #6b7599 0%, #485070 52%, #343a54 100%);
-  color: #ffffff;
+  background: linear-gradient(180deg, #ffffff 0%, #eef6ff 45%, #d6e7fa 55%, #e6f0fb 100%);
+  color: var(--ds-selection);
+  border-right-color: var(--ds-blue);
+  border-bottom-color: var(--ds-selection);
 }
 
 .din-key:active:not(:disabled) {
-  border-top-color: #10131e;
-  border-left-color: #10131e;
-  border-right-color: #8e98ba;
-  border-bottom-color: #8e98ba;
-  background: linear-gradient(180deg, #272c40 0%, #353b54 100%);
+  border-top-color: #3e5575;
+  border-left-color: #3e5575;
+  border-right-color: var(--chrome-specular);
+  border-bottom-color: var(--chrome-specular);
+  background: linear-gradient(180deg, #c2d4e8 0%, #dce7f4 100%);
   transform: translateY(1px);
-  box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.75);
+  box-shadow: inset 1px 1px 3px rgba(69, 93, 128, 0.45);
 }
 
 .din-key:disabled {
-  opacity: 0.45;
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
@@ -218,14 +220,16 @@
 .din-key[aria-selected='true'],
 .din-key[aria-pressed='true'] {
   padding-top: 0.38rem;
-  border-top-color: #0b0d14;
-  border-left-color: #0b0d14;
-  border-right-color: #6e7899;
-  border-bottom-color: #6e7899;
-  background: linear-gradient(180deg, #161926 0%, #23283d 100%);
-  color: var(--vfd-green);
-  text-shadow: 0 0 4px rgba(0, 255, 0, 0.4);
-  box-shadow: inset 1px 1px 3px rgba(0, 0, 0, 0.85);
+  border-top-color: #083e94;
+  border-left-color: #083e94;
+  border-right-color: #82c4ff;
+  border-bottom-color: #82c4ff;
+  background: linear-gradient(180deg, #1d74e8 0%, #1463d4 52%, #0a52be 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 0 rgba(8, 34, 82, 0.65);
+  box-shadow:
+    inset 1px 1px 3px rgba(7, 36, 84, 0.55),
+    inset -1px -1px 0 rgba(124, 231, 255, 0.35);
 }
 
 .din-key--active::before,
@@ -238,36 +242,41 @@
   transform: translateX(-50%);
   width: 14px;
   height: 2px;
-  background: var(--vfd-green);
-  box-shadow: 0 0 5px var(--vfd-green);
+  background: #9ef0ff;
+  box-shadow: 0 0 5px var(--ds-aqua);
 }
 
 .din-key--accent {
-  border-top-color: var(--winamp-title-gold);
-  border-left-color: var(--winamp-title-gold);
-  border-right-color: #10131e;
-  border-bottom-color: #10131e;
-  background: linear-gradient(180deg, #6e5a24 0%, #4d3e16 52%, #382c0e 100%);
-  color: #ffe599;
+  border-top-color: #93ceff;
+  border-left-color: #93ceff;
+  border-right-color: #083e94;
+  border-bottom-color: #062f73;
+  background: linear-gradient(180deg, #1d74e8 0%, #1463d4 52%, #0a52be 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 0 rgba(8, 34, 82, 0.65);
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.35),
+    inset -1px -1px 0 rgba(6, 47, 115, 0.45);
 }
 
 .din-key--accent:hover:not(:disabled) {
-  background: linear-gradient(180deg, #826a2a 0%, #5c4a1a 52%, #443511 100%);
-  color: #fff2c2;
+  background: linear-gradient(180deg, #217ef2 0%, #176be0 52%, #0d5ad1 100%);
+  color: #ffffff;
 }
 
 .din-key--danger {
-  border-top-color: #b84a54;
-  border-left-color: #b84a54;
-  border-right-color: #10131e;
-  border-bottom-color: #10131e;
-  background: linear-gradient(180deg, #69262d 0%, #4a191f 52%, #331014 100%);
-  color: #ffb8bd;
+  border-top-color: var(--chrome-specular);
+  border-left-color: var(--chrome-specular);
+  border-right-color: #9f323c;
+  border-bottom-color: #7d212a;
+  background: linear-gradient(180deg, #fff5f6 0%, #ffe0e4 48%, #f5c6cc 100%);
+  color: #88131d;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.75);
 }
 
 .din-key--danger:hover:not(:disabled) {
-  background: linear-gradient(180deg, #7d2e36 0%, #591f26 52%, #3e1419 100%);
-  color: #ffd6d9;
+  background: linear-gradient(180deg, #ffffff 0%, #ffeaed 48%, #f9d0d5 100%);
+  color: #730d16;
 }
 
 .din-key--sm {
@@ -289,7 +298,7 @@
   width: 11px;
 }
 
-/* Pitch-Black Recessed Winamp LCD / VFD Status Strip */
+/* Backlit Nintendo DS / VAIO Ice-Blue LCD Status Strip */
 
 .vfd-tube {
   position: relative;
@@ -298,15 +307,16 @@
   border-radius: 0;
   background-color: var(--vfd-bg);
   background-image:
-    radial-gradient(ellipse at 20% 0%, rgba(0, 255, 0, 0.05), transparent 55%),
-    radial-gradient(ellipse at 85% 100%, rgba(240, 196, 70, 0.05), transparent 55%);
-  border-top: 2px solid #090a10;
-  border-left: 2px solid #090a10;
-  border-right: 2px solid #5b6587;
-  border-bottom: 2px solid #5b6587;
+    radial-gradient(ellipse at 20% 0%, rgba(58, 168, 255, 0.14), transparent 55%),
+    radial-gradient(ellipse at 85% 100%, rgba(0, 184, 230, 0.12), transparent 55%),
+    linear-gradient(180deg, #f8fbff 0%, #e9f2fc 100%);
+  border-top: 2px solid #5a7396;
+  border-left: 2px solid #5a7396;
+  border-right: 2px solid var(--chrome-specular);
+  border-bottom: 2px solid var(--chrome-specular);
   box-shadow:
-    inset 1px 1px 0 #05060a,
-    inset -1px -1px 0 #3a405c;
+    inset 1px 1px 0 rgba(69, 93, 128, 0.25),
+    inset -1px -1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .vfd-tube::before {
@@ -316,8 +326,8 @@
   pointer-events: none;
   background-image: repeating-linear-gradient(
     0deg,
-    rgba(255, 255, 255, 0.028) 0px,
-    rgba(255, 255, 255, 0.028) 1px,
+    rgba(27, 114, 232, 0.035) 0px,
+    rgba(27, 114, 232, 0.035) 1px,
     transparent 1px,
     transparent 2px
   );
@@ -345,7 +355,7 @@
   font-weight: 700;
   letter-spacing: 0.11em;
   text-transform: uppercase;
-  color: var(--vfd-amber);
+  color: var(--ds-selection);
 }
 
 .vfd-value {
@@ -356,18 +366,16 @@
   font-family: var(--font-display);
   font-size: 0.8rem;
   font-weight: 600;
-  color: var(--vfd-green);
+  color: var(--lcd-text);
   word-break: break-word;
 }
 
 .vfd-value--amber {
   color: var(--vfd-amber);
-  text-shadow: 0 0 4px var(--vfd-amber-glow);
 }
 
 .vfd-value--green {
   color: var(--vfd-green);
-  text-shadow: 0 0 4px rgba(0, 255, 0, 0.35);
 }
 
 .vfd-value--muted {
@@ -383,7 +391,7 @@
   gap: 0.45rem;
   margin-top: 0.5rem;
   padding-top: 0.5rem;
-  border-top: 1px solid #1e2438;
+  border-top: 1px solid #c3d3e6;
 }
 
 .vfd-fault {
@@ -392,14 +400,14 @@
   margin-top: 0.5rem;
   padding: 0.4rem 0.55rem;
   border-radius: 1px;
-  background: #24090c;
+  background: #fff1f2;
   border: 1px solid var(--vfd-red);
-  color: #ff99a2;
+  color: #88131d;
   font-family: var(--font-display);
   font-size: 0.75rem;
 }
 
-/* Status LEDs & Crisp Pixel Badges */
+/* Status LEDs & Crisp Technozen Pixel Badges */
 
 .led {
   display: inline-block;
@@ -407,43 +415,43 @@
   height: 9px;
   flex-shrink: 0;
   border-radius: 1px;
-  border: 1px solid #05060a;
+  border: 1px solid #3e5575;
 }
 
 .led--online {
-  background: var(--vfd-green);
+  background: #0eb58b;
   box-shadow:
-    0 0 6px var(--vfd-green-glow),
-    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    0 0 6px rgba(14, 181, 139, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.75);
 }
 
 .led--scanning {
-  background: var(--vfd-amber);
+  background: var(--ds-blue);
   box-shadow:
     0 0 6px var(--vfd-amber-glow),
-    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    inset 0 1px 0 rgba(255, 255, 255, 0.75);
   animation: din-led-blink 1s ease-in-out infinite;
 }
 
 .led--fault {
-  background: var(--vfd-red);
+  background: #d92d3a;
   box-shadow:
     0 0 6px var(--vfd-red-glow),
-    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
 .led--off {
-  background: #2a3045;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.85);
+  background: #9fb2ca;
+  box-shadow: inset 0 1px 2px rgba(69, 93, 128, 0.45);
 }
 
 .din-badge {
   display: inline-flex;
   align-items: center;
-  padding: 0.1rem 0.36rem;
+  padding: 0.1rem 0.38rem;
   border-radius: 1px;
-  border: 1px solid var(--bezel-metal);
-  background: #0d1018;
+  border: 1px solid var(--chrome-border);
+  background: linear-gradient(180deg, #ffffff 0%, #eaf2fb 100%);
   font-family: var(--font-display);
   font-size: 0.65rem;
   font-weight: 700;
@@ -453,36 +461,36 @@
 }
 
 .din-badge--amber {
-  border-color: var(--winamp-title-gold);
-  background: #1a1506;
-  color: var(--vfd-amber);
+  border-color: var(--ds-blue);
+  background: linear-gradient(180deg, #f3f8ff 0%, #dcebff 100%);
+  color: #0847a6;
 }
 
 .din-badge--green {
-  border-color: #1d7a1d;
-  background: #051c05;
-  color: var(--vfd-green);
+  border-color: var(--ds-mint);
+  background: linear-gradient(180deg, #f0fcf8 0%, #d8f4ea 100%);
+  color: #055945;
 }
 
 .din-badge--muted {
-  border-color: #3a405c;
-  background: #121521;
+  border-color: #8fa5c4;
+  background: #eef3f9;
   color: var(--silkscreen-muted);
 }
 
-/* Auth / Connection Toolbar Bay & Recessed Green-on-Black Inputs */
+/* Auth / Connection Toolbar Bay & Clinical Ice-Blue Inputs */
 
 .din-bay {
   padding: 0.65rem 0.75rem;
   border-radius: 0;
-  background: linear-gradient(180deg, var(--chassis-panel) 0%, var(--chassis-dark) 100%);
-  border-top: 1px solid #6e7899;
-  border-left: 1px solid #6e7899;
-  border-right: 1px solid #0b0d14;
-  border-bottom: 2px solid #0b0d14;
+  background: linear-gradient(180deg, #f4f8fc 0%, #e7eff8 45%, #cbd9ea 100%);
+  border-top: 1px solid var(--chrome-specular);
+  border-left: 1px solid var(--chrome-specular);
+  border-right: 1px solid #5a7396;
+  border-bottom: 2px solid #3e5575;
   box-shadow:
-    inset 1px 1px 0 rgba(123, 133, 168, 0.16),
-    0 1px 0 rgba(110, 120, 153, 0.25);
+    inset 1px 1px 0 rgba(255, 255, 255, 0.85),
+    0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
 .din-bay-header {
@@ -493,8 +501,8 @@
   gap: 0.5rem;
   margin-bottom: 0.55rem;
   padding-bottom: 0.45rem;
-  border-bottom: 1px solid #0b0d14;
-  box-shadow: 0 1px 0 rgba(110, 120, 153, 0.22);
+  border-bottom: 1px solid #9cb1cc;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 
 .din-bay-grid {
@@ -526,33 +534,34 @@
   min-height: 30px;
   padding: 0.3rem 0.5rem;
   border-radius: 0;
-  border-top: 1px solid #090a10;
-  border-left: 1px solid #090a10;
-  border-right: 1px solid #5b6587;
-  border-bottom: 1px solid #5b6587;
-  background-color: var(--vfd-bg);
-  color: var(--vfd-green);
-  caret-color: var(--vfd-green);
+  border-top: 1px solid #5a7396;
+  border-left: 1px solid #5a7396;
+  border-right: 1px solid var(--chrome-specular);
+  border-bottom: 1px solid var(--chrome-specular);
+  background-color: var(--lcd-bg);
+  color: var(--lcd-text);
+  caret-color: var(--ds-blue);
   font-family: var(--font-display);
   font-size: 0.8rem;
-  box-shadow: inset 1px 1px 3px rgba(0, 0, 0, 0.9);
+  box-shadow: inset 1px 1px 2px rgba(69, 93, 128, 0.2);
   transition: border-color 90ms ease, box-shadow 90ms ease;
 }
 
 .din-input::placeholder {
   color: var(--lcd-muted);
-  opacity: 0.7;
+  opacity: 0.85;
 }
 
 .din-input:focus {
-  border-color: var(--vfd-amber);
+  border-color: var(--ds-blue);
   box-shadow:
-    inset 1px 1px 3px rgba(0, 0, 0, 0.9),
-    0 0 0 1px rgba(240, 196, 70, 0.45);
+    inset 1px 1px 2px rgba(27, 114, 232, 0.14),
+    0 0 0 2px rgba(27, 114, 232, 0.22);
 }
 
 .din-input:disabled {
-  opacity: 0.55;
+  background-color: var(--lcd-ice);
+  opacity: 0.7;
   cursor: not-allowed;
 }
 
@@ -562,11 +571,11 @@
   gap: 0.2rem;
   padding: 0.16rem;
   border-radius: 1px;
-  background: #0d0f18;
-  border-top: 1px solid #07080d;
-  border-left: 1px solid #07080d;
-  border-right: 1px solid #4d5678;
-  border-bottom: 1px solid #4d5678;
+  background: #d3e0ef;
+  border-top: 1px solid #5a7396;
+  border-left: 1px solid #5a7396;
+  border-right: 1px solid var(--chrome-specular);
+  border-bottom: 1px solid var(--chrome-specular);
 }
 
 .din-alert {
@@ -580,14 +589,14 @@
 
 .din-alert--error {
   border: 1px solid var(--vfd-red);
-  background: #24090c;
-  color: #ffc2c7;
+  background: #fff1f2;
+  color: #88131d;
 }
 
 .din-alert--ok {
-  border: 1px solid #1d7a1d;
-  background: #051c05;
-  color: var(--vfd-green);
+  border: 1px solid var(--ds-mint);
+  background: #e6f9f2;
+  color: #055945;
 }
 
 .din-hint {
@@ -596,7 +605,7 @@
   color: var(--silkscreen-muted);
 }
 
-/* Winamp Playlist Editor Viewport, Deck Transport Bay & Inspector Window */
+/* Clinical White / Ice-Blue LCD Viewport, Deck Transport Bay & Inspector Window */
 
 .lcd-viewport {
   flex: 1 1 auto;
@@ -605,16 +614,16 @@
   min-height: 210px;
   padding: 0.75rem;
   border-radius: 0;
-  background-color: var(--lcd-bg);
+  background-color: var(--lcd-surface);
   color: var(--lcd-text);
-  border-top: 2px solid #090a10;
-  border-left: 2px solid #090a10;
-  border-right: 2px solid #5b6587;
-  border-bottom: 2px solid #5b6587;
+  border-top: 2px solid #5a7396;
+  border-left: 2px solid #5a7396;
+  border-right: 2px solid var(--chrome-specular);
+  border-bottom: 2px solid var(--chrome-specular);
   box-shadow:
-    inset 1px 1px 0 #05060a,
-    inset -1px -1px 0 #3a405c;
-  scrollbar-color: #4d5678 #070a10;
+    inset 1px 1px 0 rgba(69, 93, 128, 0.22),
+    inset -1px -1px 0 rgba(255, 255, 255, 0.9);
+  scrollbar-color: #8fa5c4 #eef5fc;
   scrollbar-width: thin;
 }
 
@@ -626,17 +635,17 @@
 
 .lcd-viewport::-webkit-scrollbar-track,
 .din-inspector-drawer::-webkit-scrollbar-track {
-  background: #070a10;
-  border-left: 1px solid #282c42;
+  background: var(--lcd-ice);
+  border-left: 1px solid #b9c9dd;
 }
 
 .lcd-viewport::-webkit-scrollbar-thumb,
 .din-inspector-drawer::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #5c6585 0%, #3a405c 100%);
-  border-top: 1px solid #8e98ba;
-  border-left: 1px solid #8e98ba;
-  border-right: 1px solid #0b0d14;
-  border-bottom: 1px solid #0b0d14;
+  background: linear-gradient(180deg, #f4f8fc 0%, #b9c9dd 100%);
+  border-top: 1px solid var(--chrome-specular);
+  border-left: 1px solid var(--chrome-specular);
+  border-right: 1px solid #5a7396;
+  border-bottom: 1px solid #3e5575;
 }
 
 .lcd-tabpanel {
@@ -649,8 +658,8 @@
 .lcd-placeholder {
   padding: 1.125rem 0.875rem;
   border-radius: 0;
-  border: 1px solid #242a40;
-  background: var(--lcd-surface);
+  border: 1px solid #b8cae0;
+  background: var(--lcd-bg);
   color: var(--lcd-text);
   font-family: var(--font-display);
   font-size: 0.8rem;
@@ -663,14 +672,14 @@
 .din-deck-bay {
   padding: 0.55rem 0.75rem;
   border-radius: 0;
-  background: linear-gradient(180deg, var(--chassis-panel) 0%, var(--chassis-dark) 100%);
-  border-top: 1px solid #6e7899;
-  border-left: 1px solid #6e7899;
-  border-right: 1px solid #0b0d14;
-  border-bottom: 2px solid #0b0d14;
+  background: linear-gradient(180deg, #f4f8fc 0%, #e7eff8 45%, #cbd9ea 100%);
+  border-top: 1px solid var(--chrome-specular);
+  border-left: 1px solid var(--chrome-specular);
+  border-right: 1px solid #5a7396;
+  border-bottom: 2px solid #3e5575;
   box-shadow:
-    inset 1px 1px 0 rgba(123, 133, 168, 0.16),
-    0 1px 0 rgba(110, 120, 153, 0.25);
+    inset 1px 1px 0 rgba(255, 255, 255, 0.85),
+    0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
 .din-deck-bay .vfd-actions,
@@ -683,22 +692,22 @@
 .din-inspector-drawer {
   padding: 0.65rem 0.75rem;
   border-radius: 0;
-  background: var(--lcd-bg);
+  background: var(--lcd-surface);
   color: var(--lcd-text);
-  border-top: 2px solid #090a10;
-  border-left: 2px solid #090a10;
-  border-right: 2px solid #5b6587;
-  border-bottom: 2px solid #5b6587;
+  border-top: 2px solid #5a7396;
+  border-left: 2px solid #5a7396;
+  border-right: 2px solid var(--chrome-specular);
+  border-bottom: 2px solid var(--chrome-specular);
   box-shadow:
-    inset 1px 1px 0 #05060a,
-    inset -1px -1px 0 #3a405c;
+    inset 1px 1px 0 rgba(69, 93, 128, 0.22),
+    inset -1px -1px 0 rgba(255, 255, 255, 0.9);
   max-height: 420px;
   overflow: auto;
-  scrollbar-color: #4d5678 #070a10;
+  scrollbar-color: #8fa5c4 #eef5fc;
   scrollbar-width: thin;
 }
 
-/* Winamp 2.x Server Connection Modal Dialog */
+/* Technozen Chrome Server Connection Modal Dialog */
 
 .din-modal-backdrop {
   position: fixed;
@@ -708,7 +717,7 @@
   align-items: center;
   justify-content: center;
   padding: 1rem;
-  background: rgba(8, 10, 16, 0.78);
+  background: rgba(15, 36, 64, 0.45);
 }
 
 .din-modal {
@@ -721,14 +730,14 @@
   padding: 0.35rem;
   border-radius: 0;
   background-color: var(--chassis-dark);
-  background-image: linear-gradient(180deg, var(--chassis-panel) 0%, var(--chassis-dark) 100%);
-  border-top: 2px solid #8e98ba;
-  border-left: 2px solid #8e98ba;
-  border-right: 2px solid #0b0d14;
-  border-bottom: 2px solid #0b0d14;
+  background-image: linear-gradient(180deg, #f4f8fc 0%, #e7eff8 45%, #cbd9ea 100%);
+  border-top: 2px solid var(--chrome-specular);
+  border-left: 2px solid var(--chrome-specular);
+  border-right: 2px solid #3e5575;
+  border-bottom: 2px solid #3e5575;
   box-shadow:
-    inset 1px 1px 0 rgba(123, 133, 168, 0.28),
-    0 18px 42px rgba(0, 0, 0, 0.9);
+    inset 1px 1px 0 rgba(255, 255, 255, 0.85),
+    0 18px 42px rgba(15, 36, 64, 0.35);
 }
 
 .din-modal-header {
@@ -739,36 +748,36 @@
   gap: 0.5rem;
   padding: 0.28rem 0.45rem;
   margin-bottom: 0.35rem;
-  background-color: #1a1e2e;
+  background-color: var(--chrome-mid);
   background-image:
     repeating-linear-gradient(
       180deg,
-      rgba(240, 196, 70, 0.34) 0px,
-      rgba(240, 196, 70, 0.34) 1px,
-      rgba(13, 15, 24, 0.88) 1px,
-      rgba(13, 15, 24, 0.88) 3px
+      rgba(27, 114, 232, 0.14) 0px,
+      rgba(27, 114, 232, 0.14) 1px,
+      rgba(255, 255, 255, 0.45) 1px,
+      rgba(255, 255, 255, 0.45) 3px
     ),
-    linear-gradient(180deg, #2b314a 0%, #171a29 100%);
-  border-top: 1px solid var(--bezel-highlight);
-  border-left: 1px solid var(--bezel-highlight);
-  border-right: 1px solid var(--bezel-shadow);
-  border-bottom: 2px solid var(--bezel-shadow);
+    linear-gradient(180deg, #ffffff 0%, #e7eff8 45%, #cbd9ea 55%, #dde7f3 100%);
+  border-top: 1px solid var(--chrome-specular);
+  border-left: 1px solid var(--chrome-specular);
+  border-right: 1px solid var(--chrome-shadow);
+  border-bottom: 2px solid var(--chrome-shadow);
 }
 
 .din-modal-title {
-  padding: 0.08rem 0.45rem;
-  background: linear-gradient(180deg, #2d324b 0%, #1b1f30 100%);
-  border-top: 1px solid #6e7899;
-  border-left: 1px solid #6e7899;
-  border-right: 1px solid #0b0d14;
-  border-bottom: 1px solid #0b0d14;
+  padding: 0.1rem 0.45rem;
+  background: linear-gradient(180deg, #ffffff 0%, #e7eff8 100%);
+  border-top: 1px solid var(--chrome-specular);
+  border-left: 1px solid var(--chrome-specular);
+  border-right: 1px solid #5a7396;
+  border-bottom: 1px solid #3e5575;
   font-family: var(--font-display);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--vfd-amber);
-  text-shadow: 0 1px 0 #000000;
+  color: var(--ds-selection);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .din-modal .din-bay {
@@ -842,7 +851,7 @@
   }
 }
 
-/* Classic Winamp 2.x Library Browser, Playlist Rows & Pagination */
+/* PictoChat Chrome Library Browser, Clinical LCD Rows & Pagination */
 
 .lib-panel {
   display: flex;
@@ -862,11 +871,11 @@
   justify-content: space-between;
   gap: 0.45rem;
   padding: 0.35rem 0.45rem;
-  background: linear-gradient(180deg, var(--chassis-panel) 0%, var(--chassis-dark) 100%);
-  border-top: 1px solid #6e7899;
-  border-left: 1px solid #6e7899;
-  border-right: 1px solid #0b0d14;
-  border-bottom: 1px solid #0b0d14;
+  background: linear-gradient(180deg, #ffffff 0%, #e7eff8 45%, #cbd9ea 55%, #dde7f3 100%);
+  border-top: 1px solid var(--chrome-specular);
+  border-left: 1px solid var(--chrome-specular);
+  border-right: 1px solid #5a7396;
+  border-bottom: 1px solid #3e5575;
 }
 
 .lib-breadcrumb {
@@ -885,11 +894,11 @@
   align-items: center;
   gap: 0.18rem;
   padding: 0.25rem;
-  background: #0d0f18;
-  border-top: 1px solid #07080d;
-  border-left: 1px solid #07080d;
-  border-right: 1px solid #4d5678;
-  border-bottom: 1px solid #4d5678;
+  background: #dce7f4;
+  border-top: 1px solid #5a7396;
+  border-left: 1px solid #5a7396;
+  border-right: 1px solid var(--chrome-specular);
+  border-bottom: 1px solid var(--chrome-specular);
 }
 
 .lib-alpha-key {
@@ -897,53 +906,54 @@
   min-height: 22px;
   padding: 0.12rem 0.34rem;
   border-radius: 0;
-  border-top: 1px solid #7b85a8;
-  border-left: 1px solid #7b85a8;
-  border-right: 1px solid #0b0d14;
-  border-bottom: 1px solid #0b0d14;
-  background: linear-gradient(180deg, #4b5372 0%, #2a2f45 100%);
+  border-top: 1px solid var(--chrome-specular);
+  border-left: 1px solid var(--chrome-specular);
+  border-right: 1px solid #5a7396;
+  border-bottom: 1px solid #3e5575;
+  background: linear-gradient(180deg, #ffffff 0%, #e7eff8 52%, #cfdced 100%);
   color: var(--silkscreen);
   font-family: var(--font-display);
   font-size: 0.675rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-align: center;
-  text-shadow: 0 1px 0 #090b12;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
 .lib-alpha-key:hover:not(:disabled) {
-  background: linear-gradient(180deg, #5d678c 0%, #373e59 100%);
-  color: #ffffff;
+  background: linear-gradient(180deg, #ffffff 0%, #eef6ff 52%, #d6e7fa 100%);
+  color: var(--ds-selection);
 }
 
 .lib-alpha-key[aria-pressed='true'],
 .lib-alpha-key.din-key--active {
-  border-top-color: #0b0d14;
-  border-left-color: #0b0d14;
-  border-right-color: #6e7899;
-  border-bottom-color: #6e7899;
-  background: var(--winamp-selection);
+  border-top-color: #083e94;
+  border-left-color: #083e94;
+  border-right-color: #82c4ff;
+  border-bottom-color: #82c4ff;
+  background: var(--ds-selection);
   color: #ffffff;
+  text-shadow: 0 1px 0 rgba(8, 34, 82, 0.65);
 }
 
 .lib-alpha-key:disabled {
-  opacity: 0.35;
+  opacity: 0.38;
   cursor: not-allowed;
 }
 
 .lib-bucket-header {
   padding: 0.22rem 0.5rem;
-  background: #151928;
-  border-top: 1px solid #3a405c;
-  border-left: 1px solid #3a405c;
-  border-right: 1px solid #0b0d14;
-  border-bottom: 1px solid #0b0d14;
+  background: linear-gradient(180deg, #f4f8fc 0%, #dce7f4 100%);
+  border-top: 1px solid var(--chrome-specular);
+  border-left: 1px solid var(--chrome-specular);
+  border-right: 1px solid #6e85a6;
+  border-bottom: 1px solid #5a7396;
   font-family: var(--font-display);
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--winamp-title-gold);
+  color: var(--ds-selection);
 }
 
 .lib-list {
@@ -953,10 +963,10 @@
   display: flex;
   flex-direction: column;
   background: var(--lcd-bg);
-  border-top: 1px solid #07080d;
-  border-left: 1px solid #07080d;
-  border-right: 1px solid #4d5678;
-  border-bottom: 1px solid #4d5678;
+  border-top: 1px solid #5a7396;
+  border-left: 1px solid #5a7396;
+  border-right: 1px solid var(--chrome-specular);
+  border-bottom: 1px solid var(--chrome-specular);
 }
 
 .lib-row {
@@ -968,7 +978,7 @@
   padding: 0.35rem 0.5rem;
   background: var(--lcd-bg);
   color: var(--lcd-text);
-  border-bottom: 1px solid #141826;
+  border-bottom: 1px solid #dce6f2;
   font-family: var(--font-display);
   font-size: 0.78rem;
 }
@@ -978,12 +988,12 @@
 }
 
 .lib-row:hover {
-  background: #0d1224;
+  background: #eaf2fb;
 }
 
 .lib-row--active,
 .lib-row--active:hover {
-  background: var(--winamp-selection);
+  background: var(--ds-selection);
   color: #ffffff;
 }
 
@@ -1007,11 +1017,11 @@
 }
 
 .lib-row-btn:hover {
-  background: #0d1224;
+  background: #eaf2fb;
 }
 
 .lib-row-btn:active {
-  background: var(--winamp-selection);
+  background: var(--ds-selection);
   color: #ffffff;
 }
 
@@ -1020,13 +1030,13 @@
 }
 
 .lib-row-btn:active .lib-row-meta {
-  color: var(--silkscreen);
+  color: #d8ecff;
 }
 
 .lib-row-btn:focus-visible {
-  outline: 2px solid var(--vfd-amber);
+  outline: 2px solid var(--ds-blue);
   outline-offset: -2px;
-  background: #0d1224;
+  background: #eaf2fb;
 }
 
 .lib-row--empty {
@@ -1063,7 +1073,7 @@
 }
 
 .lib-row--active .lib-row-meta {
-  color: var(--silkscreen);
+  color: #d8ecff;
 }
 
 .lib-row-actions {
@@ -1082,11 +1092,11 @@
   gap: 0.5rem;
   margin-top: auto;
   padding: 0.35rem 0.45rem;
-  background: linear-gradient(180deg, var(--chassis-panel) 0%, var(--chassis-dark) 100%);
-  border-top: 1px solid #6e7899;
-  border-left: 1px solid #6e7899;
-  border-right: 1px solid #0b0d14;
-  border-bottom: 1px solid #0b0d14;
+  background: linear-gradient(180deg, #ffffff 0%, #e7eff8 45%, #cbd9ea 55%, #dde7f3 100%);
+  border-top: 1px solid var(--chrome-specular);
+  border-left: 1px solid var(--chrome-specular);
+  border-right: 1px solid #5a7396;
+  border-bottom: 1px solid #3e5575;
   font-family: var(--font-display);
   font-size: 0.72rem;
   color: var(--silkscreen);
@@ -1096,12 +1106,12 @@
   min-height: 28px;
   padding: 0.2rem 0.45rem;
   border-radius: 0;
-  border-top: 1px solid #090a10;
-  border-left: 1px solid #090a10;
-  border-right: 1px solid #5b6587;
-  border-bottom: 1px solid #5b6587;
-  background-color: var(--vfd-bg);
-  color: var(--vfd-green);
+  border-top: 1px solid #5a7396;
+  border-left: 1px solid #5a7396;
+  border-right: 1px solid var(--chrome-specular);
+  border-bottom: 1px solid var(--chrome-specular);
+  background-color: var(--lcd-bg);
+  color: var(--lcd-text);
   font-family: var(--font-display);
   font-size: 0.75rem;
 }
@@ -1113,11 +1123,11 @@
   flex-direction: column;
   gap: 0.55rem;
   padding: 0.55rem;
-  background: linear-gradient(180deg, var(--chassis-panel) 0%, var(--chassis-dark) 100%);
-  border-top: 1px solid #6e7899;
-  border-left: 1px solid #6e7899;
-  border-right: 1px solid #0b0d14;
-  border-bottom: 1px solid #0b0d14;
+  background: linear-gradient(180deg, #f4f8fc 0%, #e7eff8 52%, #d5e2f0 100%);
+  border-top: 1px solid var(--chrome-specular);
+  border-left: 1px solid var(--chrome-specular);
+  border-right: 1px solid #5a7396;
+  border-bottom: 1px solid #3e5575;
 }
 
 .search-params-grid {
@@ -1140,17 +1150,17 @@
   justify-content: space-between;
   gap: 0.45rem;
   padding: 0.24rem 0.45rem;
-  background: #151928;
-  border-top: 1px solid #4d5678;
-  border-left: 1px solid #4d5678;
-  border-right: 1px solid #0b0d14;
-  border-bottom: 1px solid #0b0d14;
+  background: linear-gradient(180deg, #f4f8fc 0%, #dce7f4 100%);
+  border-top: 1px solid var(--chrome-specular);
+  border-left: 1px solid var(--chrome-specular);
+  border-right: 1px solid #6e85a6;
+  border-bottom: 1px solid #5a7396;
   font-family: var(--font-display);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--vfd-amber);
+  color: var(--ds-selection);
 }
 
 /* Song Metadata Dialog Grid (extends .din-modal cleanly) */
@@ -1160,11 +1170,11 @@
   grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
   gap: 0.4rem;
   padding: 0.5rem;
-  background: var(--vfd-bg);
-  border-top: 2px solid #090a10;
-  border-left: 2px solid #090a10;
-  border-right: 2px solid #5b6587;
-  border-bottom: 2px solid #5b6587;
+  background: var(--lcd-ice);
+  border-top: 2px solid #5a7396;
+  border-left: 2px solid #5a7396;
+  border-right: 2px solid var(--chrome-specular);
+  border-bottom: 2px solid var(--chrome-specular);
   margin: 0;
 }
 
@@ -1173,8 +1183,8 @@
   flex-direction: column;
   gap: 0.12rem;
   padding: 0.35rem 0.45rem;
-  background: var(--lcd-surface);
-  border: 1px solid #1e2438;
+  background: var(--lcd-bg);
+  border: 1px solid #b9c9dd;
   min-width: 0;
   font-family: var(--font-display);
 }
@@ -1184,7 +1194,7 @@
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--vfd-amber);
+  color: var(--ds-selection);
 }
 
 .song-meta-item dd {
@@ -1194,7 +1204,7 @@
   word-break: break-word;
 }
 
-/* Winamp 2.x Audio Deck & Queue */
+/* Technozen Chrome Audio Deck & Queue */
 
 .deck-shell {
   display: flex;
@@ -1210,15 +1220,16 @@
   padding: 0.48rem 0.6rem;
   background-color: var(--vfd-bg);
   background-image:
-    radial-gradient(ellipse at 18% 0%, rgba(0, 255, 0, 0.05), transparent 55%),
-    radial-gradient(ellipse at 85% 100%, rgba(240, 196, 70, 0.05), transparent 55%);
-  border-top: 2px solid #090a10;
-  border-left: 2px solid #090a10;
-  border-right: 2px solid #5b6587;
-  border-bottom: 2px solid #5b6587;
+    radial-gradient(ellipse at 18% 0%, rgba(58, 168, 255, 0.14), transparent 55%),
+    radial-gradient(ellipse at 85% 100%, rgba(0, 184, 230, 0.12), transparent 55%),
+    linear-gradient(180deg, #f8fbff 0%, #e9f2fc 100%);
+  border-top: 2px solid #5a7396;
+  border-left: 2px solid #5a7396;
+  border-right: 2px solid var(--chrome-specular);
+  border-bottom: 2px solid var(--chrome-specular);
   box-shadow:
-    inset 1px 1px 0 #05060a,
-    inset -1px -1px 0 #3a405c;
+    inset 1px 1px 0 rgba(69, 93, 128, 0.25),
+    inset -1px -1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .deck-vfd-top {
@@ -1234,8 +1245,7 @@
   font-size: 0.92rem;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: var(--vfd-green);
-  text-shadow: 0 0 5px var(--vfd-green-glow);
+  color: var(--ds-selection);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1250,8 +1260,7 @@
   font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: var(--vfd-amber);
-  text-shadow: 0 0 4px var(--vfd-amber-glow);
+  color: var(--lcd-text);
 }
 
 .deck-controls {
@@ -1298,11 +1307,11 @@
   height: 14px;
   padding: 0;
   border-radius: 0;
-  background: #070910;
-  border-top: 1px solid #05060a;
-  border-left: 1px solid #05060a;
-  border-right: 1px solid #5b6587;
-  border-bottom: 1px solid #5b6587;
+  background: var(--lcd-ice);
+  border-top: 1px solid #5a7396;
+  border-left: 1px solid #5a7396;
+  border-right: 1px solid var(--chrome-specular);
+  border-bottom: 1px solid var(--chrome-specular);
   cursor: pointer;
 }
 
@@ -1312,26 +1321,26 @@
   width: 12px;
   height: 16px;
   border-radius: 0;
-  background: linear-gradient(180deg, #7b85a8 0%, #3a405c 100%);
-  border-top: 1px solid #b5bfd9;
-  border-left: 1px solid #b5bfd9;
-  border-right: 1px solid #0b0d14;
-  border-bottom: 1px solid #0b0d14;
+  background: linear-gradient(180deg, #ffffff 0%, #dce6f2 50%, #b9c9dd 100%);
+  border-top: 1px solid var(--chrome-specular);
+  border-left: 1px solid var(--chrome-specular);
+  border-right: 1px solid #455d80;
+  border-bottom: 1px solid #455d80;
 }
 
 .din-range::-moz-range-thumb {
   width: 12px;
   height: 16px;
   border-radius: 0;
-  background: linear-gradient(180deg, #7b85a8 0%, #3a405c 100%);
-  border-top: 1px solid #b5bfd9;
-  border-left: 1px solid #b5bfd9;
-  border-right: 1px solid #0b0d14;
-  border-bottom: 1px solid #0b0d14;
+  background: linear-gradient(180deg, #ffffff 0%, #dce6f2 50%, #b9c9dd 100%);
+  border-top: 1px solid var(--chrome-specular);
+  border-left: 1px solid var(--chrome-specular);
+  border-right: 1px solid #455d80;
+  border-bottom: 1px solid #455d80;
 }
 
 .din-range:disabled {
-  opacity: 0.45;
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
@@ -1342,10 +1351,10 @@
   display: flex;
   flex-direction: column;
   background: var(--lcd-bg);
-  border-top: 1px solid #07080d;
-  border-left: 1px solid #07080d;
-  border-right: 1px solid #4d5678;
-  border-bottom: 1px solid #4d5678;
+  border-top: 1px solid #5a7396;
+  border-left: 1px solid #5a7396;
+  border-right: 1px solid var(--chrome-specular);
+  border-bottom: 1px solid var(--chrome-specular);
 }
 
 .queue-index {
@@ -1354,7 +1363,7 @@
   font-family: var(--font-display);
   font-size: 0.72rem;
   font-weight: 700;
-  color: var(--vfd-amber);
+  color: var(--ds-selection);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1382,18 +1391,20 @@
 }
 
 /* ==========================================================================
-   Classic Winamp 2.x API Inspector & Endpoint Prober Styles
+   Technozen Chrome API Inspector & Endpoint Prober Styles
    ========================================================================== */
 
 .inspector-shell {
   display: flex;
   flex-direction: column;
   background: var(--chassis-panel);
-  border-top: 2px solid var(--bezel-highlight);
-  border-left: 2px solid var(--bezel-highlight);
-  border-right: 2px solid var(--bezel-shadow);
-  border-bottom: 2px solid var(--bezel-shadow);
-  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.08), 3px 4px 12px rgba(0, 0, 0, 0.6);
+  border-top: 2px solid var(--chrome-specular);
+  border-left: 2px solid var(--chrome-specular);
+  border-right: 2px solid var(--chrome-shadow);
+  border-bottom: 2px solid var(--chrome-shadow);
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.85),
+    0 4px 12px rgba(69, 93, 128, 0.16);
   font-family: var(--font-ui);
   color: var(--silkscreen);
 }
@@ -1405,8 +1416,8 @@
   flex-wrap: wrap;
   gap: 8px;
   padding: 6px 10px;
-  background: linear-gradient(180deg, #424a6d 0%, #292f4a 100%);
-  border-bottom: 1px solid var(--bezel-shadow);
+  background: linear-gradient(180deg, #ffffff 0%, #e7eff8 45%, #cbd9ea 55%, #dde7f3 100%);
+  border-bottom: 1px solid var(--chrome-shadow);
 }
 
 .inspector-hint {
@@ -1416,8 +1427,8 @@
 .inspector-split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  background: var(--vfd-bg);
-  border: 1px inset var(--lcd-border);
+  background: var(--lcd-bg);
+  border: 1px solid var(--lcd-border);
 }
 
 .inspector-log-list {
@@ -1440,24 +1451,24 @@
   border-top: 0;
   border-left: 0;
   border-right: 0;
-  border-bottom: 1px solid #141724;
+  border-bottom: 1px solid #dce6f2;
   text-align: left;
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  background: #000000;
-  color: var(--silkscreen-muted);
+  background: var(--lcd-bg);
+  color: var(--lcd-muted);
 }
 
 .inspector-log-item:hover {
-  background: #111524;
-  color: var(--silkscreen);
+  background: #eaf2fb;
+  color: var(--lcd-text);
 }
 
 .inspector-log-item--active,
 .inspector-log-item--active:hover {
-  background: var(--winamp-selection);
+  background: var(--ds-selection);
   color: #ffffff;
 }
 
@@ -1467,7 +1478,7 @@
   min-width: 0;
   padding: 8px;
   background: var(--lcd-surface);
-  color: var(--silkscreen);
+  color: var(--lcd-text);
   font-size: 0.78rem;
 }
 
@@ -1499,7 +1510,7 @@
   margin: 0;
   padding: 8px;
   max-height: 220px;
-  background: #040508;
+  background: var(--lcd-bg);
   border: 1px solid var(--lcd-border);
   font-family: var(--font-display);
   font-size: 0.72rem;
@@ -1519,7 +1530,7 @@
   margin: 4px 0;
   font-family: var(--font-display);
   font-size: 0.7rem;
-  color: var(--silkscreen-muted);
+  color: var(--lcd-muted);
   word-break: break-all;
 }
 
@@ -1528,7 +1539,7 @@
   flex-direction: column;
   gap: 8px;
   padding: 8px;
-  background: var(--chassis-panel);
+  background: var(--lcd-ice);
 }
 
 .inspector-prober-grid {
@@ -1552,9 +1563,9 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  background: var(--chassis-bg);
+  background: var(--lcd-surface);
   padding: 6px;
-  border: 1px inset var(--bezel-metal);
+  border: 1px solid var(--bezel-metal);
 }
 
 .inspector-params-header {
@@ -1568,9 +1579,9 @@
 }
 
 .din-badge--red {
-  border-color: var(--vfd-red);
-  background: #24090c;
-  color: #ffc2c7;
+  border-color: #c92a35;
+  background: #ffecef;
+  color: #88131d;
 }
 
 @media (max-width: 900px) {
@@ -1592,20 +1603,20 @@
 }
 
 /* ==========================================================================
-   Classic Winamp 2.x Pluggable Audio Visualizer Bay
+   Technozen Chrome Pluggable Audio Visualizer Bay (Recessed Midnight Stage)
    ========================================================================== */
 
 .din-visualizer-bay {
   padding: 0.42rem 0.6rem;
   border-radius: 0;
-  background: linear-gradient(180deg, var(--chassis-panel) 0%, var(--chassis-dark) 100%);
-  border-top: 1px solid #6e7899;
-  border-left: 1px solid #6e7899;
-  border-right: 1px solid #0b0d14;
-  border-bottom: 2px solid #0b0d14;
+  background: linear-gradient(180deg, #f4f8fc 0%, #e7eff8 45%, #cbd9ea 100%);
+  border-top: 1px solid var(--chrome-specular);
+  border-left: 1px solid var(--chrome-specular);
+  border-right: 1px solid #5a7396;
+  border-bottom: 2px solid #3e5575;
   box-shadow:
-    inset 1px 1px 0 rgba(123, 133, 168, 0.16),
-    0 1px 0 rgba(110, 120, 153, 0.25);
+    inset 1px 1px 0 rgba(255, 255, 255, 0.85),
+    0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
 .vis-panel {
@@ -1635,8 +1646,8 @@
   font-weight: 700;
   letter-spacing: 0.11em;
   text-transform: uppercase;
-  color: var(--vfd-amber);
-  text-shadow: 0 1px 0 #000000;
+  color: var(--ds-selection);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
 .vis-controls {
@@ -1656,26 +1667,26 @@
   position: relative;
   padding: 0.22rem;
   border-radius: 0;
-  background-color: var(--vfd-bg);
-  border-top: 2px solid #090a10;
-  border-left: 2px solid #090a10;
-  border-right: 2px solid #5b6587;
-  border-bottom: 2px solid #5b6587;
+  background: linear-gradient(180deg, var(--vis-stage-top) 0%, var(--vis-stage-bottom) 100%);
+  border-top: 2px solid #455d80;
+  border-left: 2px solid #455d80;
+  border-right: 2px solid var(--chrome-specular);
+  border-bottom: 2px solid var(--chrome-specular);
   box-shadow:
-    inset 1px 1px 0 #05060a,
-    inset -1px -1px 0 #3a405c;
+    inset 1px 1px 0 #02060f,
+    inset -1px -1px 0 #1e3a66;
 }
 
 .vis-canvas {
   display: block;
   width: 100%;
   height: 84px;
-  background: #000000;
+  background: linear-gradient(180deg, var(--vis-stage-top) 0%, var(--vis-stage-bottom) 100%);
   cursor: pointer;
 }
 
 .vis-canvas:focus-visible {
-  outline: 1px solid var(--vfd-amber);
+  outline: 2px solid var(--ds-sky);
   outline-offset: 1px;
 }
 
@@ -1685,13 +1696,13 @@
   justify-content: center;
   min-height: 84px;
   padding: 0.5rem;
-  background: #000000;
+  background: linear-gradient(180deg, var(--vis-stage-top) 0%, var(--vis-stage-bottom) 100%);
   font-family: var(--font-display);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.09em;
   text-transform: uppercase;
-  color: var(--silkscreen-muted);
+  color: #b9d6f8;
   text-align: center;
 }
 
