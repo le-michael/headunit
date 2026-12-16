@@ -1,4 +1,12 @@
-import type { VisualizerFrame, VisualizerPlugin } from '../visualizers/types';
+import * as THREE from 'three';
+import type {
+  Canvas2DVisualizerPlugin,
+  ThreeRendererFactory,
+  ThreeRendererLike,
+  ThreeVisualizerPlugin,
+  ThreeVisualizerScene,
+  VisualizerFrame,
+} from '../visualizers/types';
 
 export interface CanvasDrawCall {
   op:
@@ -247,20 +255,21 @@ export function createFakeAudioContextCtor(options?: {
 }
 
 export interface FakeVisualizerPluginHandle {
-  plugin: VisualizerPlugin;
+  plugin: Canvas2DVisualizerPlugin;
   renderedFrames: VisualizerFrame[];
   resetCount: number;
 }
 
 export function createFakeVisualizerPlugin(
-  overrides?: Partial<Omit<VisualizerPlugin, 'render' | 'reset'>> & {
+  overrides?: Partial<Omit<Canvas2DVisualizerPlugin, 'render' | 'reset'>> & {
     onRender?: (ctx: CanvasRenderingContext2D, frame: VisualizerFrame) => void;
   },
 ): FakeVisualizerPluginHandle {
   const renderedFrames: VisualizerFrame[] = [];
   let resetCount = 0;
 
-  const plugin: VisualizerPlugin = {
+  const plugin: Canvas2DVisualizerPlugin = {
+    ...(overrides?.kind !== undefined ? { kind: overrides.kind } : {}),
     id: overrides?.id ?? 'fake-visualizer',
     name: overrides?.name ?? 'Fake Visualizer',
     description: overrides?.description ?? 'Test visualizer plugin',
@@ -285,6 +294,200 @@ export function createFakeVisualizerPlugin(
     renderedFrames,
     get resetCount(): number {
       return resetCount;
+    },
+  };
+}
+
+export interface FakeThreeRendererHandle {
+  readonly canvas: HTMLCanvasElement;
+  readonly pixelRatios: number[];
+  readonly sizeCalls: Array<{
+    width: number;
+    height: number;
+    updateStyle: boolean | undefined;
+  }>;
+  readonly renderCalls: Array<{ scene: THREE.Scene; camera: THREE.Camera }>;
+  readonly disposeCalls: number;
+}
+
+export interface FakeThreeRendererFactoryHandle {
+  readonly factory: ThreeRendererFactory;
+  readonly createdRenderers: FakeThreeRendererHandle[];
+  readonly callCount: number;
+}
+
+export function createFakeThreeRendererFactory(options?: {
+  failOnCreate?: boolean;
+  throwOnCreate?: boolean;
+  throwOnRender?: boolean;
+}): FakeThreeRendererFactoryHandle {
+  const createdRenderers: FakeThreeRendererHandle[] = [];
+  let callCount = 0;
+
+  const factory: ThreeRendererFactory = (
+    canvas: HTMLCanvasElement,
+  ): ThreeRendererLike | null => {
+    callCount++;
+    if (options?.throwOnCreate) {
+      throw new Error('FakeThreeRendererFactory creation failed');
+    }
+    if (options?.failOnCreate) {
+      return null;
+    }
+
+    const pixelRatios: number[] = [];
+    const sizeCalls: Array<{
+      width: number;
+      height: number;
+      updateStyle: boolean | undefined;
+    }> = [];
+    const renderCalls: Array<{ scene: THREE.Scene; camera: THREE.Camera }> = [];
+    let disposeCalls = 0;
+
+    const renderer: ThreeRendererLike = {
+      setPixelRatio(value: number): void {
+        pixelRatios.push(value);
+      },
+      setSize(width: number, height: number, updateStyle?: boolean): void {
+        sizeCalls.push({ width, height, updateStyle });
+        if (canvas.width !== width) {
+          canvas.width = width;
+        }
+        if (canvas.height !== height) {
+          canvas.height = height;
+        }
+      },
+      render(scene: THREE.Scene, camera: THREE.Camera): void {
+        if (options?.throwOnRender) {
+          throw new Error('FakeThreeRenderer render failed');
+        }
+        renderCalls.push({ scene, camera });
+      },
+      dispose(): void {
+        disposeCalls++;
+      },
+    };
+
+    createdRenderers.push({
+      canvas,
+      pixelRatios,
+      sizeCalls,
+      renderCalls,
+      get disposeCalls(): number {
+        return disposeCalls;
+      },
+    });
+
+    return renderer;
+  };
+
+  return {
+    factory,
+    createdRenderers,
+    get callCount(): number {
+      return callCount;
+    },
+  };
+}
+
+export interface FakeThreeUpdatedFrame {
+  readonly frame: VisualizerFrame;
+  readonly deltaSec: number;
+}
+
+export interface FakeThreeVisualizerPluginHandle {
+  readonly plugin: ThreeVisualizerPlugin;
+  readonly createSceneCalls: number;
+  readonly updatedFrames: FakeThreeUpdatedFrame[];
+  readonly resizes: Array<{ width: number; height: number }>;
+  readonly resetCount: number;
+  readonly disposeCount: number;
+}
+
+export function createFakeThreeVisualizerPlugin(
+  overrides?: Partial<
+    Omit<ThreeVisualizerPlugin, 'kind' | 'createScene' | 'reset'>
+  > & {
+    throwOnCreateScene?: boolean;
+    throwOnUpdate?: boolean;
+    throwOnResize?: boolean;
+    throwOnReset?: boolean;
+    throwOnDispose?: boolean;
+  },
+): FakeThreeVisualizerPluginHandle {
+  let createSceneCalls = 0;
+  const updatedFrames: FakeThreeUpdatedFrame[] = [];
+  const resizes: Array<{ width: number; height: number }> = [];
+  let resetCount = 0;
+  let disposeCount = 0;
+
+  const plugin: ThreeVisualizerPlugin = {
+    kind: '3d',
+    id: overrides?.id ?? 'fake-three-visualizer',
+    name: overrides?.name ?? 'Fake Three Visualizer',
+    description: overrides?.description ?? 'Test 3D visualizer plugin',
+    createScene(): ThreeVisualizerScene {
+      createSceneCalls++;
+      if (overrides?.throwOnCreateScene) {
+        throw new Error('Fake 3D createScene failed');
+      }
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(45, 640 / 148, 0.1, 100);
+
+      return {
+        scene,
+        camera,
+        update(frame: VisualizerFrame, deltaSec: number): void {
+          updatedFrames.push({
+            frame: {
+              width: frame.width,
+              height: frame.height,
+              frequencyData: new Uint8Array(frame.frequencyData),
+              timeDomainData: new Uint8Array(frame.timeDomainData),
+              isPlaying: frame.isPlaying,
+              timestampMs: frame.timestampMs,
+            },
+            deltaSec,
+          });
+          if (overrides?.throwOnUpdate) {
+            throw new Error('Fake 3D update failed');
+          }
+        },
+        resize(width: number, height: number): void {
+          resizes.push({ width, height });
+          if (overrides?.throwOnResize) {
+            throw new Error('Fake 3D resize failed');
+          }
+        },
+        reset(): void {
+          resetCount++;
+          if (overrides?.throwOnReset) {
+            throw new Error('Fake 3D reset failed');
+          }
+        },
+        dispose(): void {
+          disposeCount++;
+          if (overrides?.throwOnDispose) {
+            throw new Error('Fake 3D dispose failed');
+          }
+        },
+      };
+    },
+  };
+
+  return {
+    plugin,
+    get createSceneCalls(): number {
+      return createSceneCalls;
+    },
+    updatedFrames,
+    resizes,
+    get resetCount(): number {
+      return resetCount;
+    },
+    get disposeCount(): number {
+      return disposeCount;
     },
   };
 }

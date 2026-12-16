@@ -1,18 +1,18 @@
-import { createMirrorBarsVisualizer } from './mirrorBars';
-import { createOscilloscopeVisualizer } from './oscilloscope';
-import { createSpectrumBarsVisualizer } from './spectrumBars';
+import { createChromeGridVisualizer } from './chromeGrid';
+import { createCyberOrbVisualizer } from './cyberOrb';
+import { createHoloTunnelVisualizer } from './holoTunnel';
 import type { VisualizerPlugin, VisualizerRegistry } from './types';
 
 function createBuiltinPlugins(): VisualizerPlugin[] {
   return [
-    createSpectrumBarsVisualizer(),
-    createOscilloscopeVisualizer(),
-    createMirrorBarsVisualizer(),
+    createChromeGridVisualizer(),
+    createCyberOrbVisualizer(),
+    createHoloTunnelVisualizer(),
   ];
 }
 
 /**
- * Frozen list of the default built-in Winamp visualizer plugin instances.
+ * Frozen list of the default built-in Technozen 3D visualizer plugin instances.
  */
 export const BUILTIN_VISUALIZERS: readonly VisualizerPlugin[] = Object.freeze(
   createBuiltinPlugins(),
@@ -26,7 +26,7 @@ function assertValidPluginId(id: string): void {
 
 /**
  * Creates a mutable, subscribable registry of visualizer plugins.
- * Initializes with fresh built-in instances when initialPlugins is omitted.
+ * Initializes with fresh built-in 3D instances when initialPlugins is omitted.
  */
 export function createVisualizerRegistry(
   initialPlugins?: readonly VisualizerPlugin[],
@@ -54,7 +54,8 @@ export function createVisualizerRegistry(
     }
   }
 
-  const seed = initialPlugins === undefined ? createBuiltinPlugins() : initialPlugins;
+  const seed =
+    initialPlugins === undefined ? createBuiltinPlugins() : initialPlugins;
   for (const plugin of seed) {
     upsertPlugin(plugin);
   }

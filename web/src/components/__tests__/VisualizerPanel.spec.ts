@@ -7,10 +7,14 @@ import {
   createFakeFetch,
   createMemoryStorage,
   makeChild,
+  stubResizeObserver,
+  type FakeResizeObserverController,
 } from '../../test/fixtures';
 import {
   createFakeAudioContextCtor,
   createFakeCanvasContext,
+  createFakeThreeRendererFactory,
+  createFakeThreeVisualizerPlugin,
   createFakeVisualizerPlugin,
   createManualRafController,
   type FakeCanvasContextHandle,
@@ -30,6 +34,7 @@ interface MatchMediaStubController {
 const mountedWrappers: Array<{ unmount(): void }> = [];
 let activeRaf: ManualRafController | null = null;
 let activeMatchMedia: MatchMediaStubController | null = null;
+let activeResizeCtrl: FakeResizeObserverController | null = null;
 
 function trackWrapper<T extends { unmount(): void }>(wrapper: T): T {
   mountedWrappers.push(wrapper);
@@ -157,6 +162,9 @@ afterEach(() => {
   activeRaf = null;
   activeMatchMedia?.restore();
   activeMatchMedia = null;
+  activeResizeCtrl?.restore();
+  activeResizeCtrl = null;
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -661,5 +669,401 @@ describe('VisualizerPanel', () => {
     await wrapper.get('select[aria-label="Visualizer mode"]').setValue('healthy');
     expect(raf.flushNextFrame(32)).toBe(true);
     expect(healthy.renderedFrames).toHaveLength(1);
+  });
+
+  it('reuses one 3D renderer across select/click/Enter/Space switches, disposes scenes on switch, and disposes renderer on Hide and unmount', async () => {
+    const raf = useManualRaf();
+    const rendererFactory = createFakeThreeRendererFactory();
+    const { connection, player } = createTestStores({ connected: true });
+
+    const p1 = createFakeThreeVisualizerPlugin({ id: 't1', name: 'Scene One' });
+    const p2 = createFakeThreeVisualizerPlugin({ id: 't2', name: 'Scene Two' });
+    const p3 = createFakeThreeVisualizerPlugin({ id: 't3', name: 'Scene Three' });
+    const registry = createVisualizerRegistry([p1.plugin, p2.plugin, p3.plugin]);
+
+    const wrapper = trackWrapper(
+      mount(VisualizerPanel, {
+        props: {
+          connection,
+          player,
+          registry,
+          threeRendererFactory: rendererFactory.factory,
+        },
+      }),
+    );
+
+    expect(rendererFactory.callCount).toBe(1);
+    const firstRenderer = rendererFactory.createdRenderers[0];
+    expect(p1.createSceneCalls).toBe(1);
+    expect(p1.resizes).toEqual([{ width: 640, height: 148 }]);
+    expect(raf.pendingCount()).toBe(1);
+
+    expect(raf.flushNextFrame(16)).toBe(true);
+    expect(p1.updatedFrames).toHaveLength(1);
+    expect(firstRenderer.renderCalls).toHaveLength(1);
+
+    const select = wrapper.get('select[aria-label="Visualizer mode"]');
+    const canvas = wrapper.get('canvas.vis-canvas');
+
+    await select.setValue('t2');
+    expect(p1.disposeCount).toBe(1);
+    expect(p2.createSceneCalls).toBe(1);
+    expect(rendererFactory.callCount).toBe(1);
+    expect(raf.flushNextFrame(32)).toBe(true);
+    expect(p2.updatedFrames).toHaveLength(1);
+
+    await canvas.trigger('click');
+    expect(p2.disposeCount).toBe(1);
+    expect(p3.createSceneCalls).toBe(1);
+    expect(rendererFactory.callCount).toBe(1);
+    expect(raf.flushNextFrame(48)).toBe(true);
+    expect(p3.updatedFrames).toHaveLength(1);
+
+    await canvas.trigger('keydown', { key: 'Enter' });
+    expect(p3.disposeCount).toBe(1);
+    expect(p1.createSceneCalls).toBe(2);
+    expect(rendererFactory.callCount).toBe(1);
+
+    await canvas.trigger('keydown', { key: ' ' });
+    expect(p1.disposeCount).toBe(2);
+    expect(p2.createSceneCalls).toBe(2);
+    expect(rendererFactory.callCount).toBe(1);
+
+    // Hide cancels rAF and disposes both active scene and WebGLRenderer synchronously.
+    const toggleBtn = wrapper.get(
+      'button[aria-controls="headunit-visualizer-stage"]',
+    );
+    const hidePromise = toggleBtn.trigger('click');
+    expect(raf.pendingCount()).toBe(0);
+    expect(p2.disposeCount).toBe(2);
+    expect(firstRenderer.disposeCalls).toBe(1);
+    await hidePromise;
+
+    // Show mounts a fresh renderer, creates scene cleanly, and resumes rAF.
+    await toggleBtn.trigger('click');
+    await flushPromises();
+
+    expect(rendererFactory.callCount).toBe(2);
+    const secondRenderer = rendererFactory.createdRenderers[1];
+    expect(p2.createSceneCalls).toBe(3);
+    expect(raf.pendingCount()).toBe(1);
+    expect(raf.flushNextFrame(64)).toBe(true);
+    expect(secondRenderer.renderCalls).toHaveLength(1);
+
+    wrapper.unmount();
+    expect(raf.pendingCount()).toBe(0);
+    expect(p2.disposeCount).toBe(3);
+    expect(secondRenderer.disposeCalls).toBe(1);
+  });
+
+  it('syncs clamped 3D viewport sizing via ResizeObserver and disconnects/re-attaches across Hide/Show and unmount', async () => {
+    activeResizeCtrl = stubResizeObserver();
+    const raf = useManualRaf();
+    const rendererFactory = createFakeThreeRendererFactory();
+    const { connection, player } = createTestStores({ connected: true });
+
+    const p1 = createFakeThreeVisualizerPlugin({ id: 't1', name: 'Scene One' });
+    const registry = createVisualizerRegistry([p1.plugin]);
+
+    const wrapper = trackWrapper(
+      mount(VisualizerPanel, {
+        props: {
+          connection,
+          player,
+          registry,
+          threeRendererFactory: rendererFactory.factory,
+        },
+      }),
+    );
+
+    const stageEl = wrapper.get('.vis-stage').element;
+    expect(activeResizeCtrl.observedElements).toContain(stageEl);
+
+    const renderer = rendererFactory.createdRenderers[0];
+    activeResizeCtrl.trigger(stageEl, { width: 800, height: 140 });
+    expect(renderer.sizeCalls[renderer.sizeCalls.length - 1]).toEqual({
+      width: 800,
+      height: 140,
+      updateStyle: false,
+    });
+    expect(p1.resizes[p1.resizes.length - 1]).toEqual({
+      width: 800,
+      height: 140,
+    });
+
+    // Dimensions clamp to [240..1280] x [80..320].
+    activeResizeCtrl.trigger(stageEl, { width: 100, height: 40 });
+    expect(p1.resizes[p1.resizes.length - 1]).toEqual({
+      width: 240,
+      height: 80,
+    });
+    activeResizeCtrl.trigger(stageEl, { width: 2000, height: 500 });
+    expect(p1.resizes[p1.resizes.length - 1]).toEqual({
+      width: 1280,
+      height: 320,
+    });
+
+    const toggleBtn = wrapper.get(
+      'button[aria-controls="headunit-visualizer-stage"]',
+    );
+    await toggleBtn.trigger('click');
+    await nextTick();
+    expect(activeResizeCtrl.disconnectCalls).toBe(1);
+
+    await toggleBtn.trigger('click');
+    await flushPromises();
+    const newStageEl = wrapper.get('.vis-stage').element;
+    expect(activeResizeCtrl.observedElements).toContain(newStageEl);
+    expect(raf.pendingCount()).toBe(1);
+
+    wrapper.unmount();
+    expect(activeResizeCtrl.disconnectCalls).toBe(2);
+  });
+
+  it('handles webglcontextlost/restored, resets 3D scene on disconnect during LIVE playback, and isolates faulty 3D plugins', async () => {
+    const raf = useManualRaf();
+    const rendererFactory = createFakeThreeRendererFactory();
+    const audioCtrl = createFakeAudioContextCtor();
+    const bridge = createAudioAnalyserBridge({
+      audioContextCtor: audioCtrl.AudioContextCtor,
+    });
+    const audioElement = document.createElement('audio');
+
+    const { connection, player } = createTestStores({ connected: true });
+    player.playTrack(makeChild());
+
+    const p1 = createFakeThreeVisualizerPlugin({ id: 't1', name: 'Healthy One' });
+    const faultyCreate = createFakeThreeVisualizerPlugin({
+      id: 'bad-create',
+      name: 'Bad Create',
+      throwOnCreateScene: true,
+    });
+    const faultyUpdate = createFakeThreeVisualizerPlugin({
+      id: 'bad-update',
+      name: 'Bad Update',
+      throwOnUpdate: true,
+      throwOnDispose: true,
+    });
+    const registry = createVisualizerRegistry([
+      p1.plugin,
+      faultyCreate.plugin,
+      faultyUpdate.plugin,
+    ]);
+
+    const wrapper = trackWrapper(
+      mount(VisualizerPanel, {
+        props: {
+          connection,
+          player,
+          audioElement,
+          registry,
+          analyserBridge: bridge,
+          threeRendererFactory: rendererFactory.factory,
+        },
+      }),
+    );
+
+    const renderer = rendererFactory.createdRenderers[0];
+    const canvasEl = wrapper.get('canvas.vis-canvas').element as HTMLCanvasElement;
+
+    expect(raf.flushNextFrame(16)).toBe(true);
+    expect(renderer.renderCalls).toHaveLength(1);
+    expect(raf.pendingCount()).toBe(1);
+
+    // WebGL context lost calls preventDefault() and pauses rendering until restored.
+    const lostEvent = new Event('webglcontextlost', { cancelable: true });
+    canvasEl.dispatchEvent(lostEvent);
+    expect(lostEvent.defaultPrevented).toBe(true);
+    expect(raf.pendingCount()).toBe(0);
+    expect(renderer.renderCalls).toHaveLength(1);
+
+    canvasEl.dispatchEvent(new Event('webglcontextrestored'));
+    expect(raf.pendingCount()).toBe(1);
+    expect(raf.flushNextFrame(32)).toBe(true);
+    expect(renderer.renderCalls).toHaveLength(2);
+
+    // Disconnect during LIVE playback stops rAF, resets active 3D scene, and paints 1 static idle frame.
+    connection.disconnect();
+    expect(raf.pendingCount()).toBe(0);
+    expect(p1.resetCount).toBe(1);
+    expect(bridge.isAttached()).toBe(false);
+    expect(audioCtrl.connectedToDestination).toBe(true);
+    const lastFrame = p1.updatedFrames[p1.updatedFrames.length - 1];
+    expect(lastFrame.frame.isPlaying).toBe(false);
+    expect(lastFrame.frame.timestampMs).toBe(0);
+    expect(lastFrame.deltaSec).toBe(0);
+    await nextTick();
+    expect(wrapper.get('.din-badge').text()).toBe('IDLE');
+
+    // Reconnect and switch to faulty plugins; errors are isolated and healthy plugin still works.
+    connection.connect({
+      serverUrl: 'http://localhost:4533',
+      auth: { mode: 'apiKey', apiKey: 'hu_test_key' },
+    });
+    await nextTick();
+    const select = wrapper.get('select[aria-label="Visualizer mode"]');
+    await select.setValue('bad-create');
+    expect(rendererFactory.callCount).toBe(1);
+
+    await select.setValue('bad-update');
+    expect(() => raf.flushNextFrame(48)).not.toThrow();
+
+    await select.setValue('t1');
+    expect(faultyUpdate.disposeCount).toBe(1);
+    expect(raf.flushNextFrame(64)).toBe(true);
+    expect(p1.updatedFrames[p1.updatedFrames.length - 1].frame.timestampMs).toBe(64);
+    expect(rendererFactory.callCount).toBe(1);
+  });
+
+  it('swaps canvas surface key and disposes renderer synchronously across 3D <-> 2D switches', async () => {
+    const raf = useManualRaf();
+    stubCanvas2dContext();
+    const { connection, player } = createTestStores({ connected: true });
+    const three1 = createFakeThreeVisualizerPlugin({ id: 't1', name: 'Three One' });
+    const twoD = createFakeVisualizerPlugin({
+      id: 'd2',
+      name: 'Two D',
+      onRender(ctx) {
+        ctx.fillRect(0, 0, 10, 10);
+      },
+    });
+    const three2 = createFakeThreeVisualizerPlugin({ id: 't2', name: 'Three Two' });
+
+    const healthyFactory = createFakeThreeRendererFactory();
+    const mixedRegistry = createVisualizerRegistry([
+      three1.plugin,
+      twoD.plugin,
+      three2.plugin,
+    ]);
+
+    const mixedWrapper = trackWrapper(
+      mount(VisualizerPanel, {
+        props: {
+          connection,
+          player,
+          registry: mixedRegistry,
+          threeRendererFactory: healthyFactory.factory,
+        },
+      }),
+    );
+
+    const firstCanvas = mixedWrapper.get('canvas.vis-canvas').element;
+    expect(healthyFactory.callCount).toBe(1);
+    expect(raf.flushNextFrame(16)).toBe(true);
+    expect(three1.updatedFrames).toHaveLength(1);
+
+    // 3D -> 2D synchronously disposes 3D scene & renderer, swaps canvas key, and renders 2D post-flush.
+    const select = mixedWrapper.get('select[aria-label="Visualizer mode"]');
+    const switchTo2D = select.setValue('d2');
+    expect(three1.disposeCount).toBe(1);
+    expect(healthyFactory.createdRenderers[0].disposeCalls).toBe(1);
+    await switchTo2D;
+
+    const secondCanvas = mixedWrapper.get('canvas.vis-canvas').element;
+    expect(secondCanvas).not.toBe(firstCanvas);
+    expect(raf.flushNextFrame(32)).toBe(true);
+    expect(twoD.renderedFrames).toHaveLength(1);
+
+    // 2D -> 3D swaps canvas again and creates new 3D renderer cleanly.
+    await select.setValue('t2');
+    const thirdCanvas = mixedWrapper.get('canvas.vis-canvas').element;
+    expect(thirdCanvas).not.toBe(secondCanvas);
+    expect(twoD.resetCount).toBe(1);
+    expect(healthyFactory.callCount).toBe(2);
+    expect(raf.flushNextFrame(48)).toBe(true);
+    expect(three2.updatedFrames).toHaveLength(1);
+  });
+
+  it('latches 2D Technozen fallback when WebGL2 is unavailable without per-frame retries', async () => {
+    const raf = useManualRaf();
+    const canvas2dHandle = stubCanvas2dContext();
+    const { connection, player } = createTestStores({ connected: true });
+    const three1 = createFakeThreeVisualizerPlugin({ id: 't1', name: 'Three One' });
+    const three2 = createFakeThreeVisualizerPlugin({ id: 't2', name: 'Three Two' });
+
+    const unavailableFactory = createFakeThreeRendererFactory({
+      failOnCreate: true,
+    });
+    const fallbackRegistry = createVisualizerRegistry([three1.plugin, three2.plugin]);
+
+    const fallbackWrapper = trackWrapper(
+      mount(VisualizerPanel, {
+        props: {
+          connection,
+          player,
+          registry: fallbackRegistry,
+          threeRendererFactory: unavailableFactory.factory,
+        },
+      }),
+    );
+    await nextTick();
+
+    expect(unavailableFactory.callCount).toBe(1);
+    expect(raf.pendingCount()).toBe(1);
+    expect(raf.flushNextFrame(16)).toBe(true);
+    expect(canvas2dHandle.calls.length).toBeGreaterThan(0);
+    expect(
+      canvas2dHandle.calls.some(
+        (call) => call.op === 'fillRect' && call.fillStyle === '#040c1a',
+      ),
+    ).toBe(true);
+
+    expect(raf.flushNextFrame(32)).toBe(true);
+    await fallbackWrapper.get('select[aria-label="Visualizer mode"]').setValue('t2');
+    expect(raf.flushNextFrame(48)).toBe(true);
+    expect(unavailableFactory.callCount).toBe(1);
+  });
+
+  it('renders a single static 3D frame on mount, expand, and plugin switch with zero rAF under prefers-reduced-motion: reduce', async () => {
+    stubMatchMedia(true);
+    const raf = useManualRaf();
+    const rendererFactory = createFakeThreeRendererFactory();
+    const { connection, player } = createTestStores({ connected: true });
+
+    const p1 = createFakeThreeVisualizerPlugin({ id: 't1', name: 'Scene One' });
+    const p2 = createFakeThreeVisualizerPlugin({ id: 't2', name: 'Scene Two' });
+    const registry = createVisualizerRegistry([p1.plugin, p2.plugin]);
+
+    const wrapper = trackWrapper(
+      mount(VisualizerPanel, {
+        props: {
+          connection,
+          player,
+          registry,
+          threeRendererFactory: rendererFactory.factory,
+        },
+      }),
+    );
+
+    const badge = wrapper.get('.din-badge');
+    expect(badge.text()).toBe('REDUCED MOTION');
+    expect(badge.classes()).toContain('din-badge--amber');
+    expect(raf.requestedCount()).toBe(0);
+    expect(raf.pendingCount()).toBe(0);
+    expect(p1.updatedFrames).toHaveLength(1);
+    expect(p1.updatedFrames[0].frame.isPlaying).toBe(false);
+    expect(p1.updatedFrames[0].frame.timestampMs).toBe(0);
+    expect(p1.updatedFrames[0].deltaSec).toBe(0);
+
+    const toggleBtn = wrapper.get(
+      'button[aria-controls="headunit-visualizer-stage"]',
+    );
+    await toggleBtn.trigger('click');
+    expect(wrapper.find('.vis-stage').exists()).toBe(false);
+
+    await toggleBtn.trigger('click');
+    await flushPromises();
+    expect(raf.requestedCount()).toBe(0);
+    expect(p1.updatedFrames).toHaveLength(2);
+    expect(p1.updatedFrames[1].frame.timestampMs).toBe(0);
+    expect(p1.updatedFrames[1].deltaSec).toBe(0);
+
+    await wrapper.get('select[aria-label="Visualizer mode"]').setValue('t2');
+    expect(p1.disposeCount).toBe(2);
+    expect(raf.requestedCount()).toBe(0);
+    expect(p2.updatedFrames).toHaveLength(1);
+    expect(p2.updatedFrames[0].frame.isPlaying).toBe(false);
+    expect(p2.updatedFrames[0].frame.timestampMs).toBe(0);
+    expect(p2.updatedFrames[0].deltaSec).toBe(0);
   });
 });

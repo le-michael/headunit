@@ -1938,7 +1938,7 @@ ol.queue-list > .lib-row {
 .vis-canvas {
   display: block;
   width: 100%;
-  height: 84px;
+  height: clamp(110px, 19vh, 160px);
   background: linear-gradient(180deg, var(--vis-stage-top) 0%, var(--vis-stage-bottom) 100%);
   cursor: pointer;
 }
@@ -1952,7 +1952,7 @@ ol.queue-list > .lib-row {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 84px;
+  min-height: clamp(110px, 19vh, 160px);
   padding: 0.5rem;
   background: linear-gradient(180deg, var(--vis-stage-top) 0%, var(--vis-stage-bottom) 100%);
   font-family: var(--font-display);
@@ -1979,10 +1979,10 @@ ol.queue-list > .lib-row {
   }
 
   .vis-canvas {
-    height: 72px;
+    height: 104px;
   }
 
   .vis-empty {
-    min-height: 72px;
+    min-height: 104px;
   }
 }

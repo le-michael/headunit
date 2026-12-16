@@ -1100,7 +1100,16 @@ describe('App', () => {
     }
   });
 
-  it('renders the audio visualizer bay directly after .din-header and before .din-mode-bar without StatusVfd in .din-chassis', () => {
+  it('renders the audio visualizer bay directly after .din-header and before .din-mode-bar without StatusVfd and falls back gracefully without WebGL2', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const canvas2dHandle = createFakeCanvasContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((
+      contextId: string,
+    ) =>
+      contextId === '2d'
+        ? canvas2dHandle.ctx
+        : null) as unknown as typeof HTMLCanvasElement.prototype.getContext);
+
     const fake = createFakeFetch();
     const connection = createConnectionStore({
       storage: createMemoryStorage(),
@@ -1112,6 +1121,8 @@ describe('App', () => {
     });
 
     try {
+      await flushPromises();
+
       const chassis = wrapper.get('.din-chassis');
       const children = Array.from(chassis.element.children);
       const header = chassis.get('.din-header');
@@ -1133,11 +1144,19 @@ describe('App', () => {
       expect(visualizerBayIndex).toBe(headerIndex + 1);
       expect(modeBarIndex).toBe(visualizerBayIndex + 1);
 
-      const options = visualizer
-        .get('select[aria-label="Visualizer mode"]')
+      const select = visualizer.get('select[aria-label="Visualizer mode"]');
+      const options = select
         .findAll('option')
         .map((opt) => opt.attributes('value'));
-      expect(options).toEqual(['spectrum-bars', 'oscilloscope', 'mirror-bars']);
+      expect(options).toEqual(['chrome-grid', 'cyber-orb', 'holo-tunnel']);
+      expect((select.element as HTMLSelectElement).value).toBe('chrome-grid');
+      expect(canvas2dHandle.calls.length).toBeGreaterThan(0);
+      expect(errorSpy).not.toHaveBeenCalled();
+
+      await visualizer.get('canvas.vis-canvas').trigger('click');
+      await flushPromises();
+      expect((select.element as HTMLSelectElement).value).toBe('cyber-orb');
+      expect(errorSpy).not.toHaveBeenCalled();
     } finally {
       wrapper.unmount();
     }

@@ -1,21 +1,40 @@
+import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createFakeAudioContextCtor,
   createFakeCanvasContext,
+  createFakeThreeRendererFactory,
+  createFakeThreeVisualizerPlugin,
   createFakeVisualizerPlugin,
   type CanvasDrawCall,
 } from '../../test/visualizerFixtures';
 import { createAudioAnalyserBridge } from '../audioAnalyser';
-import { createMirrorBarsVisualizer } from '../mirrorBars';
-import { createOscilloscopeVisualizer } from '../oscilloscope';
+import {
+  clampUnit,
+  sampleBandAverage,
+  sampleBandPeak,
+  sampleEnergyProfile,
+  sampleWaveformOffset,
+} from '../audioBands';
+import { createChromeGridVisualizer } from '../chromeGrid';
+import { createCyberOrbVisualizer } from '../cyberOrb';
+import { createHoloTunnelVisualizer } from '../holoTunnel';
 import { BUILTIN_VISUALIZERS, createVisualizerRegistry } from '../registry';
-import { createSpectrumBarsVisualizer } from '../spectrumBars';
-import type { VisualizerFrame } from '../types';
+import {
+  createDefaultThreeRenderer,
+  createThreeVisualizerHost,
+  renderTechnozenFallback2D,
+} from '../threeHost';
+import {
+  isThreeVisualizerPlugin,
+  type ThreeVisualizerPlugin,
+  type VisualizerFrame,
+} from '../types';
 
 function makeFrame(overrides?: Partial<VisualizerFrame>): VisualizerFrame {
   return {
-    width: overrides?.width ?? 320,
-    height: overrides?.height ?? 84,
+    width: overrides?.width ?? 640,
+    height: overrides?.height ?? 148,
     frequencyData: overrides?.frequencyData ?? new Uint8Array(128),
     timeDomainData: overrides?.timeDomainData ?? new Uint8Array(128).fill(128),
     isPlaying: overrides?.isPlaying ?? true,
@@ -27,44 +46,158 @@ function hasNaNArg(calls: readonly CanvasDrawCall[]): boolean {
   return calls.some((call) => call.args.some((arg) => Number.isNaN(arg)));
 }
 
+function assertAllSceneTransformsFinite(scene: THREE.Scene): void {
+  scene.traverse((obj) => {
+    expect(Number.isFinite(obj.position.x)).toBe(true);
+    expect(Number.isFinite(obj.position.y)).toBe(true);
+    expect(Number.isFinite(obj.position.z)).toBe(true);
+    expect(Number.isFinite(obj.rotation.x)).toBe(true);
+    expect(Number.isFinite(obj.rotation.y)).toBe(true);
+    expect(Number.isFinite(obj.rotation.z)).toBe(true);
+    expect(Number.isFinite(obj.scale.x)).toBe(true);
+    expect(Number.isFinite(obj.scale.y)).toBe(true);
+    expect(Number.isFinite(obj.scale.z)).toBe(true);
+
+    const meshOrLine = obj as THREE.Mesh | THREE.Line;
+    if (meshOrLine.geometry) {
+      const pos = meshOrLine.geometry.getAttribute('position');
+      if (pos) {
+        const arr = pos.array;
+        for (let i = 0; i < arr.length; i++) {
+          expect(Number.isFinite(arr[i])).toBe(true);
+        }
+      }
+    }
+  });
+}
+
+function collectSceneDisposables(scene: THREE.Scene): Array<{ dispose(): void }> {
+  const seen = new Set<{ dispose(): void }>();
+  scene.traverse((obj) => {
+    const renderable = obj as unknown as {
+      geometry?: THREE.BufferGeometry;
+      material?: THREE.Material | THREE.Material[];
+    };
+    if (renderable.geometry) {
+      seen.add(renderable.geometry);
+    }
+    if (Array.isArray(renderable.material)) {
+      for (const mat of renderable.material) {
+        seen.add(mat);
+      }
+    } else if (renderable.material) {
+      seen.add(renderable.material);
+    }
+  });
+  return Array.from(seen);
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
+describe('audioBands', () => {
+  it('clamps scalars, handles empty/out-of-range/non-finite inputs, and maps boundary bytes without NaN', () => {
+    expect(clampUnit(Number.NaN)).toBe(0);
+    expect(clampUnit(Number.NEGATIVE_INFINITY)).toBe(0);
+    expect(clampUnit(Number.POSITIVE_INFINITY)).toBe(0);
+    expect(clampUnit(-0.25)).toBe(0);
+    expect(clampUnit(0)).toBe(0);
+    expect(clampUnit(0.45)).toBe(0.45);
+    expect(clampUnit(1)).toBe(1);
+    expect(clampUnit(2.5)).toBe(1);
+
+    const empty = new Uint8Array(0);
+    expect(sampleBandPeak(empty, 0, 8)).toBe(0);
+    expect(sampleBandAverage(empty, 0, 1)).toBe(0);
+    expect(sampleWaveformOffset(empty, 0, 16)).toBe(0);
+
+    const freq = new Uint8Array([255, 0, 128, 64, 255, 10, 20, 30]);
+    expect(sampleBandPeak(freq, -1, 4)).toBe(0);
+    expect(sampleBandPeak(freq, 4, 4)).toBe(0);
+    expect(sampleBandPeak(freq, 0, 0)).toBe(0);
+    expect(sampleBandPeak(freq, Number.NaN, 4)).toBe(0);
+    expect(sampleBandPeak(freq, 0, Number.NaN)).toBe(0);
+    expect(sampleBandPeak(freq, 0, 4)).toBe(1);
+
+    expect(sampleBandAverage(freq, 0.7, 0.2)).toBe(0);
+    expect(sampleBandAverage(freq, -1, -0.2)).toBe(0);
+    expect(sampleBandAverage(freq, 1.5, 2)).toBe(0);
+    expect(sampleBandAverage(freq, Number.NaN, 0.5)).toBe(0);
+    expect(sampleBandAverage(new Uint8Array(8).fill(255), 0, 1)).toBe(1);
+    expect(sampleBandAverage(new Uint8Array(8).fill(0), 0, 1)).toBe(0);
+
+    const wave = new Uint8Array([0, 128, 255]);
+    expect(sampleWaveformOffset(wave, -1, 3)).toBe(0);
+    expect(sampleWaveformOffset(wave, 3, 3)).toBe(0);
+    expect(sampleWaveformOffset(wave, 0, 0)).toBe(0);
+    expect(sampleWaveformOffset(wave, Number.NaN, 3)).toBe(0);
+    expect(sampleWaveformOffset(wave, 0, 3)).toBe(-1);
+    expect(sampleWaveformOffset(wave, 1, 3)).toBe(0);
+    expect(sampleWaveformOffset(wave, 2, 3)).toBeCloseTo(127 / 128, 5);
+
+    const idleEnergy = sampleEnergyProfile(
+      makeFrame({
+        frequencyData: new Uint8Array(64).fill(255),
+        isPlaying: false,
+      }),
+    );
+    expect(idleEnergy).toEqual({ bass: 0, mid: 0, treble: 0, overall: 0 });
+
+    const target = { bass: 0, mid: 0, treble: 0, overall: 0 };
+    const returned = sampleEnergyProfile(
+      makeFrame({
+        frequencyData: new Uint8Array(64).fill(255),
+        isPlaying: true,
+      }),
+      target,
+    );
+    expect(returned).toBe(target);
+    expect(returned).toEqual({ bass: 1, mid: 1, treble: 1, overall: 1 });
+  });
+});
+
 describe('createVisualizerRegistry', () => {
-  it('lists the 3 built-in Winamp plugins in order and wraps getNextId from last to first', () => {
+  it('lists the 3 built-in Technozen 3D plugins in order and wraps getNextId from last to first', () => {
     const registry = createVisualizerRegistry();
+    const secondRegistry = createVisualizerRegistry();
 
     const plugins = registry.list();
     expect(plugins.map((plugin) => plugin.id)).toEqual([
-      'spectrum-bars',
-      'oscilloscope',
-      'mirror-bars',
+      'chrome-grid',
+      'cyber-orb',
+      'holo-tunnel',
     ]);
     expect(BUILTIN_VISUALIZERS.map((plugin) => plugin.id)).toEqual([
-      'spectrum-bars',
-      'oscilloscope',
-      'mirror-bars',
+      'chrome-grid',
+      'cyber-orb',
+      'holo-tunnel',
     ]);
-    expect(registry.get('spectrum-bars')?.name).toBe('Spectrum Bars');
-    expect(registry.get('oscilloscope')?.name).toBe('Oscilloscope');
-    expect(registry.get('mirror-bars')?.name).toBe('Mirror VU Bars');
+    expect(plugins.every((plugin) => isThreeVisualizerPlugin(plugin))).toBe(true);
+    expect(registry.get('chrome-grid')?.name).toBe('Chrome Horizon');
+    expect(registry.get('cyber-orb')?.name).toBe('Cyber Core');
+    expect(registry.get('holo-tunnel')?.name).toBe('Holo Tunnel');
     expect(registry.get('unknown-id')).toBeUndefined();
 
-    expect(registry.getNextId(null)).toBe('spectrum-bars');
-    expect(registry.getNextId('unknown-id')).toBe('spectrum-bars');
-    expect(registry.getNextId('spectrum-bars')).toBe('oscilloscope');
-    expect(registry.getNextId('oscilloscope')).toBe('mirror-bars');
-    expect(registry.getNextId('mirror-bars')).toBe('spectrum-bars');
+    // Each default registry creates fresh built-in plugin objects.
+    expect(registry.get('chrome-grid')).not.toBe(
+      secondRegistry.get('chrome-grid'),
+    );
+
+    expect(registry.getNextId(null)).toBe('chrome-grid');
+    expect(registry.getNextId('unknown-id')).toBe('chrome-grid');
+    expect(registry.getNextId('chrome-grid')).toBe('cyber-orb');
+    expect(registry.getNextId('cyber-orb')).toBe('holo-tunnel');
+    expect(registry.getNextId('holo-tunnel')).toBe('chrome-grid');
 
     const emptyRegistry = createVisualizerRegistry([]);
     expect(emptyRegistry.list()).toEqual([]);
     expect(emptyRegistry.getNextId(null)).toBeNull();
-    expect(emptyRegistry.getNextId('spectrum-bars')).toBeNull();
+    expect(emptyRegistry.getNextId('chrome-grid')).toBeNull();
   });
 
-  it('registers custom plugins, replaces existing IDs in place, unregisters, and notifies subscribers with exception isolation', () => {
+  it('registers custom 2D and 3D plugins, replaces IDs in place, unregisters, and notifies subscribers with exception isolation', () => {
     const registry = createVisualizerRegistry();
     const notifications: string[][] = [];
 
@@ -77,48 +210,49 @@ describe('createVisualizerRegistry', () => {
     const survivingListener = vi.fn();
     registry.subscribe(survivingListener);
 
-    const custom = createFakeVisualizerPlugin({
+    const custom2D = createFakeVisualizerPlugin({
       id: 'neon-wave',
       name: 'Neon Wave',
     });
-    registry.register(custom.plugin);
-
-    expect(registry.list().map((plugin) => plugin.id)).toEqual([
-      'spectrum-bars',
-      'oscilloscope',
-      'mirror-bars',
-      'neon-wave',
-    ]);
-    expect(registry.get('neon-wave')).toBe(custom.plugin);
-
-    const replacement = createFakeVisualizerPlugin({
-      id: 'oscilloscope',
-      name: 'Oscilloscope Pro',
+    const custom3D = createFakeThreeVisualizerPlugin({
+      id: 'cyber-orb',
+      name: 'Cyber Core Custom',
     });
-    registry.register(replacement.plugin);
+    registry.register(custom2D.plugin);
 
     expect(registry.list().map((plugin) => plugin.id)).toEqual([
-      'spectrum-bars',
-      'oscilloscope',
-      'mirror-bars',
+      'chrome-grid',
+      'cyber-orb',
+      'holo-tunnel',
       'neon-wave',
     ]);
-    expect(registry.get('oscilloscope')?.name).toBe('Oscilloscope Pro');
+    expect(registry.get('neon-wave')).toBe(custom2D.plugin);
+    expect(isThreeVisualizerPlugin(custom2D.plugin)).toBe(false);
+
+    registry.register(custom3D.plugin);
+    expect(registry.list().map((plugin) => plugin.id)).toEqual([
+      'chrome-grid',
+      'cyber-orb',
+      'holo-tunnel',
+      'neon-wave',
+    ]);
+    expect(registry.get('cyber-orb')?.name).toBe('Cyber Core Custom');
+    expect(isThreeVisualizerPlugin(custom3D.plugin)).toBe(true);
 
     expect(registry.unregister('missing-plugin')).toBe(false);
     expect(registry.unregister('neon-wave')).toBe(true);
     expect(registry.get('neon-wave')).toBeUndefined();
     expect(registry.list().map((plugin) => plugin.id)).toEqual([
-      'spectrum-bars',
-      'oscilloscope',
-      'mirror-bars',
+      'chrome-grid',
+      'cyber-orb',
+      'holo-tunnel',
     ]);
 
     expect(notifications).toHaveLength(3);
     expect(survivingListener).toHaveBeenCalledTimes(3);
 
     unsubscribe();
-    registry.unregister('mirror-bars');
+    registry.unregister('holo-tunnel');
     expect(notifications).toHaveLength(3);
     expect(survivingListener).toHaveBeenCalledTimes(4);
   });
@@ -129,267 +263,372 @@ describe('createVisualizerRegistry', () => {
     registry.subscribe(listener);
 
     const emptyPlugin = createFakeVisualizerPlugin({ id: '' }).plugin;
-    const whitespacePlugin = createFakeVisualizerPlugin({ id: '   \t  ' }).plugin;
+    const whitespacePlugin = createFakeVisualizerPlugin({
+      id: '   \t  ',
+    }).plugin;
 
     expect(() => registry.register(emptyPlugin)).toThrow();
     expect(() => registry.register(whitespacePlugin)).toThrow();
     expect(registry.list().map((plugin) => plugin.id)).toEqual([
-      'spectrum-bars',
-      'oscilloscope',
-      'mirror-bars',
+      'chrome-grid',
+      'cyber-orb',
+      'holo-tunnel',
     ]);
     expect(listener).not.toHaveBeenCalled();
   });
 });
 
-describe('createSpectrumBarsVisualizer', () => {
-  it('draws green, amber, and red segmented bars with falling peak-hold caps and clears peaks on reset', () => {
-    const plugin = createSpectrumBarsVisualizer();
+describe('built-in 3D visualizers', () => {
+  function snapshotSceneSignatures(scene: THREE.Scene): number[] {
+    const values: number[] = [];
+    scene.traverse((obj) => {
+      values.push(
+        obj.position.x,
+        obj.position.y,
+        obj.position.z,
+        obj.rotation.x,
+        obj.rotation.y,
+        obj.rotation.z,
+        obj.scale.x,
+        obj.scale.y,
+        obj.scale.z,
+      );
+      const meshOrLine = obj as THREE.Mesh | THREE.Line;
+      if (meshOrLine.geometry) {
+        const pos = meshOrLine.geometry.getAttribute('position');
+        if (pos) {
+          const arr = pos.array;
+          for (let i = 0; i < Math.min(24, arr.length); i++) {
+            values.push(arr[i]);
+          }
+        }
+      }
+    });
+    return values;
+  }
+
+  it.each<{
+    label: string;
+    create: () => ThreeVisualizerPlugin;
+  }>([
+    { label: 'chrome-grid', create: createChromeGridVisualizer },
+    { label: 'cyber-orb', create: createCyberOrbVisualizer },
+    { label: 'holo-tunnel', create: createHoloTunnelVisualizer },
+  ])(
+    '$label updates finite transforms on loud/silent/idle/empty/zero-dim frames, resets, and disposes idempotently',
+    ({ create }) => {
+      const plugin = create();
+      expect(plugin.kind).toBe('3d');
+
+      const instance = plugin.createScene();
+      expect(instance.scene).toBeInstanceOf(THREE.Scene);
+      expect(instance.camera).toBeInstanceOf(THREE.PerspectiveCamera);
+
+      const disposables = collectSceneDisposables(instance.scene);
+      expect(disposables.length).toBeGreaterThan(0);
+      const disposeSpies = disposables.map((item) => vi.spyOn(item, 'dispose'));
+
+      instance.resize(800, 200);
+      expect((instance.camera as THREE.PerspectiveCamera).aspect).toBeCloseTo(
+        4,
+        4,
+      );
+      instance.resize(0, 0);
+      instance.resize(Number.NaN, 120);
+      expect((instance.camera as THREE.PerspectiveCamera).aspect).toBeCloseTo(
+        4,
+        4,
+      );
+
+      const baseline = snapshotSceneSignatures(instance.scene);
+
+      const loudFreq = new Uint8Array(128).fill(255);
+      const loudWave = new Uint8Array(128).map((_, idx) =>
+        idx % 2 === 0 ? 12 : 244,
+      );
+      instance.update(
+        makeFrame({
+          frequencyData: loudFreq,
+          timeDomainData: loudWave,
+          isPlaying: true,
+          timestampMs: 100,
+        }),
+        0.05,
+      );
+      assertAllSceneTransformsFinite(instance.scene);
+
+      const afterLoud = snapshotSceneSignatures(instance.scene);
+      expect(afterLoud).not.toEqual(baseline);
+
+      instance.update(
+        makeFrame({
+          frequencyData: new Uint8Array(128).fill(0),
+          timeDomainData: new Uint8Array(128).fill(128),
+          isPlaying: true,
+          timestampMs: 120,
+        }),
+        0.02,
+      );
+      instance.update(
+        makeFrame({
+          frequencyData: new Uint8Array(0),
+          timeDomainData: new Uint8Array(0),
+          isPlaying: false,
+          width: 0,
+          height: 0,
+          timestampMs: 0,
+        }),
+        0,
+      );
+      assertAllSceneTransformsFinite(instance.scene);
+
+      instance.reset?.();
+      assertAllSceneTransformsFinite(instance.scene);
+      const afterReset = snapshotSceneSignatures(instance.scene);
+      expect(afterReset).toEqual(baseline);
+
+      instance.dispose();
+      for (const spy of disposeSpies) {
+        expect(spy).toHaveBeenCalledTimes(1);
+      }
+
+      // Second dispose() and post-dispose calls are idempotent and safe.
+      expect(() => {
+        instance.dispose();
+        instance.update(makeFrame({ frequencyData: loudFreq }), 0.016);
+        instance.resize(640, 148);
+        instance.reset?.();
+      }).not.toThrow();
+      for (const spy of disposeSpies) {
+        expect(spy).toHaveBeenCalledTimes(1);
+      }
+    },
+  );
+});
+
+describe('threeHost and renderTechnozenFallback2D', () => {
+  it('createDefaultThreeRenderer returns null silently in headless happy-dom and when getContext throws', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const canvas = document.createElement('canvas');
+
+    expect(createDefaultThreeRenderer(canvas)).toBeNull();
+    expect(errorSpy).not.toHaveBeenCalled();
+
+    const throwingCanvas = {
+      getContext(): RenderingContext | null {
+        throw new Error('WebGL blocked');
+      },
+    } as unknown as HTMLCanvasElement;
+
+    expect(createDefaultThreeRenderer(throwingCanvas)).toBeNull();
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  it('reuses one renderer, skips redundant setPlugin, resizes immediately, clamps deltaSec, handles context loss/restore, and disposes on unmount', () => {
+    vi.stubGlobal('devicePixelRatio', 3);
+    const factoryHandle = createFakeThreeRendererFactory();
+    const onContextLost = vi.fn();
+    const onContextRestored = vi.fn();
+
+    const host = createThreeVisualizerHost({
+      rendererFactory: factoryHandle.factory,
+      onContextLost,
+      onContextRestored,
+    });
+
+    const p1 = createFakeThreeVisualizerPlugin({ id: 'p1', name: 'One' });
+    const p2 = createFakeThreeVisualizerPlugin({ id: 'p2', name: 'Two' });
+    const canvas = document.createElement('canvas');
+
+    expect(host.isMounted()).toBe(false);
+    expect(host.mount(canvas, 640, 148)).toBe(true);
+    expect(host.isMounted()).toBe(true);
+    expect(factoryHandle.callCount).toBe(1);
+
+    const renderer = factoryHandle.createdRenderers[0];
+    expect(renderer.pixelRatios).toEqual([2]);
+    expect(renderer.sizeCalls).toEqual([
+      { width: 640, height: 148, updateStyle: false },
+    ]);
+
+    expect(host.setPlugin(p1.plugin)).toBe(true);
+    expect(p1.createSceneCalls).toBe(1);
+    expect(p1.resizes).toEqual([{ width: 640, height: 148 }]);
+
+    // Redundant same-plugin call is a no-op.
+    expect(host.setPlugin(p1.plugin)).toBe(true);
+    expect(p1.createSceneCalls).toBe(1);
+    expect(p1.disposeCount).toBe(0);
+
+    // Static frame uses deltaSec = 0; animated frames clamp to [0, 0.1] with 1/60 initial.
+    host.renderFrame(makeFrame({ timestampMs: 0, isPlaying: false }));
+    host.renderFrame(makeFrame({ timestampMs: 100 }));
+    host.renderFrame(makeFrame({ timestampMs: 120 }));
+    host.renderFrame(makeFrame({ timestampMs: 10120 }));
+    host.renderFrame(makeFrame({ timestampMs: 9000 }));
+    expect(p1.updatedFrames.map((entry) => entry.deltaSec)).toEqual([
+      0,
+      1 / 60,
+      0.02,
+      0.1,
+      0,
+    ]);
+    expect(renderer.renderCalls).toHaveLength(5);
+
+    // Resize propagates with updateStyle = false and invokes active scene resize.
+    host.resize(800, 140);
+    expect(renderer.sizeCalls[renderer.sizeCalls.length - 1]).toEqual({
+      width: 800,
+      height: 140,
+      updateStyle: false,
+    });
+    expect(p1.resizes).toEqual([
+      { width: 640, height: 148 },
+      { width: 800, height: 140 },
+    ]);
+
+    // Switching plugins disposes outgoing scene, reuses renderer, and immediately resizes new scene.
+    expect(host.setPlugin(p2.plugin)).toBe(true);
+    expect(p1.disposeCount).toBe(1);
+    expect(p2.createSceneCalls).toBe(1);
+    expect(p2.resizes).toEqual([{ width: 800, height: 140 }]);
+    expect(factoryHandle.callCount).toBe(1);
+
+    // WebGL context loss calls preventDefault() and pauses rendering until restored.
+    const lostEvent = new Event('webglcontextlost', { cancelable: true });
+    canvas.dispatchEvent(lostEvent);
+    expect(lostEvent.defaultPrevented).toBe(true);
+    expect(host.isContextLost()).toBe(true);
+    expect(onContextLost).toHaveBeenCalledTimes(1);
+
+    host.renderFrame(makeFrame({ timestampMs: 200 }));
+    expect(p2.updatedFrames).toHaveLength(0);
+    expect(renderer.renderCalls).toHaveLength(5);
+
+    canvas.dispatchEvent(new Event('webglcontextrestored'));
+    expect(host.isContextLost()).toBe(false);
+    expect(onContextRestored).toHaveBeenCalledTimes(1);
+    expect(p2.resizes).toEqual([
+      { width: 800, height: 140 },
+      { width: 800, height: 140 },
+    ]);
+
+    host.renderFrame(makeFrame({ timestampMs: 220 }));
+    expect(p2.updatedFrames).toHaveLength(1);
+    expect(p2.updatedFrames[0].deltaSec).toBeCloseTo(1 / 60, 5);
+    expect(renderer.renderCalls).toHaveLength(6);
+
+    host.resetActiveScene();
+    expect(p2.resetCount).toBe(1);
+
+    host.unmount();
+    expect(host.isMounted()).toBe(false);
+    expect(p2.disposeCount).toBe(1);
+    expect(renderer.disposeCalls).toBe(1);
+
+    // Events after unmount do not trigger callbacks.
+    canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+    expect(onContextLost).toHaveBeenCalledTimes(1);
+  });
+
+  it('isolates faulty 3D plugin errors in createScene, resize, update, reset, and dispose', () => {
+    const factoryHandle = createFakeThreeRendererFactory();
+    const host = createThreeVisualizerHost({
+      rendererFactory: factoryHandle.factory,
+    });
+    const canvas = document.createElement('canvas');
+    expect(host.mount(canvas, 640, 148)).toBe(true);
+
+    const faultyCreate = createFakeThreeVisualizerPlugin({
+      id: 'bad-create',
+      throwOnCreateScene: true,
+    });
+    expect(host.setPlugin(faultyCreate.plugin)).toBe(false);
+
+    const faultyResize = createFakeThreeVisualizerPlugin({
+      id: 'bad-resize',
+      throwOnResize: true,
+    });
+    expect(host.setPlugin(faultyResize.plugin)).toBe(false);
+    expect(faultyResize.disposeCount).toBe(1);
+
+    const faultyRuntime = createFakeThreeVisualizerPlugin({
+      id: 'bad-runtime',
+      throwOnUpdate: true,
+      throwOnReset: true,
+      throwOnDispose: true,
+    });
+    expect(host.setPlugin(faultyRuntime.plugin)).toBe(true);
+    expect(() => {
+      host.renderFrame(makeFrame({ timestampMs: 16 }));
+      host.resetActiveScene();
+    }).not.toThrow();
+
+    const healthy = createFakeThreeVisualizerPlugin({ id: 'healthy' });
+    expect(host.setPlugin(healthy.plugin)).toBe(true);
+    expect(faultyRuntime.disposeCount).toBe(1);
+    host.renderFrame(makeFrame({ timestampMs: 32 }));
+    expect(healthy.updatedFrames).toHaveLength(1);
+
+    host.unmount();
+  });
+
+  it('renderTechnozenFallback2D renders sapphire grid, cobalt bars, and cyan waveform safely', () => {
     const canvas = createFakeCanvasContext();
 
+    renderTechnozenFallback2D(canvas.ctx, makeFrame({ width: 0, height: 148 }));
+    renderTechnozenFallback2D(canvas.ctx, makeFrame({ width: 640, height: 0 }));
+    expect(canvas.calls).toHaveLength(0);
+
     const loudFreq = new Uint8Array(128).fill(255);
-    plugin.render(canvas.ctx, makeFrame({ frequencyData: loudFreq, isPlaying: true }));
-
-    const fillCalls = canvas.calls.filter((call) => call.op === 'fillRect');
-    expect(fillCalls[0]?.fillStyle).toBe('#000000');
-
-    const greenCalls = fillCalls.filter((call) => call.fillStyle === '#00ff00');
-    const amberCalls = fillCalls.filter((call) => call.fillStyle === '#ffcc00');
-    const redCalls = fillCalls.filter((call) => call.fillStyle === '#ff2222');
-    expect(greenCalls.length).toBeGreaterThan(0);
-    expect(amberCalls.length).toBeGreaterThan(0);
-    expect(redCalls.length).toBeGreaterThan(0);
-
-    // Silent frame immediately after loud frame should draw falling red peak caps without lit bar segments.
-    canvas.reset();
-    const silentFreq = new Uint8Array(128).fill(0);
-    plugin.render(canvas.ctx, makeFrame({ frequencyData: silentFreq, isPlaying: true }));
-
-    const silentFrame1RedCaps = canvas.calls.filter(
-      (call) => call.op === 'fillRect' && call.fillStyle === '#ff2222',
+    const wave = new Uint8Array([0, 64, 128, 192, 255]);
+    renderTechnozenFallback2D(
+      canvas.ctx,
+      makeFrame({
+        width: 320,
+        height: 120,
+        frequencyData: loudFreq,
+        timeDomainData: wave,
+        isPlaying: true,
+      }),
     );
-    expect(silentFrame1RedCaps).toHaveLength(16);
+
+    expect(hasNaNArg(canvas.calls)).toBe(false);
+    expect(
+      canvas.calls.some(
+        (call) => call.op === 'fillRect' && call.fillStyle === '#040c1a',
+      ),
+    ).toBe(true);
+    expect(
+      canvas.calls.some(
+        (call) => call.op === 'fillRect' && call.fillStyle === '#3aa8ff',
+      ),
+    ).toBe(true);
+    expect(
+      canvas.calls.some(
+        (call) => call.op === 'stroke' && call.strokeStyle === '#66d9ff',
+      ),
+    ).toBe(true);
+
+    canvas.reset();
+    renderTechnozenFallback2D(
+      canvas.ctx,
+      makeFrame({
+        width: 320,
+        height: 120,
+        frequencyData: new Uint8Array(0),
+        timeDomainData: new Uint8Array(0),
+        isPlaying: false,
+      }),
+    );
+    expect(hasNaNArg(canvas.calls)).toBe(false);
     expect(
       canvas.calls.filter(
         (call) =>
-          call.op === 'fillRect' &&
-          (call.fillStyle === '#00ff00' || call.fillStyle === '#ffcc00'),
+          (call.op === 'moveTo' || call.op === 'lineTo') &&
+          call.strokeStyle === '#66d9ff',
       ),
-    ).toHaveLength(0);
-
-    const initialPeakY = silentFrame1RedCaps[0].args[1];
-
-    // Decay across 4 more silent frames so the peak cap visibly drops (larger Y coordinate).
-    const silentFrame = makeFrame({ frequencyData: silentFreq, isPlaying: true });
-    plugin.render(canvas.ctx, silentFrame);
-    plugin.render(canvas.ctx, silentFrame);
-    plugin.render(canvas.ctx, silentFrame);
-    canvas.reset();
-    plugin.render(canvas.ctx, silentFrame);
-    const decayedRedCaps = canvas.calls.filter(
-      (call) => call.op === 'fillRect' && call.fillStyle === '#ff2222',
-    );
-    expect(decayedRedCaps).toHaveLength(16);
-    expect(decayedRedCaps[0].args[1]).toBeGreaterThan(initialPeakY);
-
-    // reset() clears held peaks immediately.
-    plugin.reset?.();
-    canvas.reset();
-    plugin.render(canvas.ctx, makeFrame({ frequencyData: silentFreq, isPlaying: true }));
-
-    const postResetRects = canvas.calls.filter((call) => call.op === 'fillRect');
-    expect(postResetRects).toHaveLength(1);
-    expect(postResetRects[0].fillStyle).toBe('#000000');
-  });
-
-  it('guards zero dimensions and empty frequency buffers without NaN draw arguments', () => {
-    const plugin = createSpectrumBarsVisualizer();
-    const canvas = createFakeCanvasContext();
-
-    plugin.render(canvas.ctx, makeFrame({ width: 0, height: 84 }));
-    plugin.render(canvas.ctx, makeFrame({ width: 320, height: 0 }));
-    expect(canvas.calls).toHaveLength(0);
-
-    plugin.render(
-      canvas.ctx,
-      makeFrame({ frequencyData: new Uint8Array(0), isPlaying: true }),
-    );
-    expect(hasNaNArg(canvas.calls)).toBe(false);
-    expect(canvas.calls.some((call) => call.op === 'fillRect' && call.fillStyle === '#000000')).toBe(
-      true,
-    );
-  });
-});
-
-describe('createOscilloscopeVisualizer', () => {
-  it('draws recessed reticle gridlines and a phosphor-green waveform while playing vs a flat center trace when idle', () => {
-    const plugin = createOscilloscopeVisualizer();
-    const canvas = createFakeCanvasContext();
-
-    const waveform = new Uint8Array([0, 64, 128, 192, 255]);
-    plugin.render(
-      canvas.ctx,
-      makeFrame({ width: 320, height: 80, timeDomainData: waveform, isPlaying: true }),
-    );
-
-    const reticleStrokes = canvas.calls.filter(
-      (call) =>
-        call.op === 'stroke' &&
-        call.strokeStyle === '#0e3315' &&
-        call.lineWidth === 1,
-    );
-    expect(reticleStrokes).toHaveLength(10);
-
-    const waveStrokes = canvas.calls.filter(
-      (call) =>
-        call.op === 'stroke' &&
-        call.strokeStyle === '#00ff00' &&
-        call.lineWidth === 2,
-    );
-    expect(waveStrokes).toHaveLength(1);
-
-    const waveVertices = canvas.calls.filter(
-      (call) =>
-        (call.op === 'moveTo' || call.op === 'lineTo') &&
-        call.strokeStyle === '#00ff00',
-    );
-    expect(waveVertices).toHaveLength(5);
-    const yValues = waveVertices.map((call) => call.args[1]);
-    expect(Math.max(...yValues)).toBeGreaterThan(40);
-    expect(Math.min(...yValues)).toBeLessThan(40);
-
-    // Idle frame ignores sample excursions and renders a flat center trace.
-    canvas.reset();
-    plugin.render(
-      canvas.ctx,
-      makeFrame({ width: 320, height: 80, timeDomainData: waveform, isPlaying: false }),
-    );
-
-    const idleVertices = canvas.calls.filter(
-      (call) =>
-        (call.op === 'moveTo' || call.op === 'lineTo') &&
-        call.strokeStyle === '#00ff00',
-    );
-    expect(idleVertices.map((call) => call.args)).toEqual([
-      [0, 40],
-      [320, 40],
-    ]);
-  });
-
-  it('guards zero dimensions and empty time-domain buffers without NaN draw arguments', () => {
-    const plugin = createOscilloscopeVisualizer();
-    const canvas = createFakeCanvasContext();
-
-    plugin.render(canvas.ctx, makeFrame({ width: 0, height: 80 }));
-    plugin.render(canvas.ctx, makeFrame({ width: 320, height: 0 }));
-    expect(canvas.calls).toHaveLength(0);
-
-    plugin.render(
-      canvas.ctx,
-      makeFrame({ width: 320, height: 80, timeDomainData: new Uint8Array(0), isPlaying: true }),
-    );
-    expect(hasNaNArg(canvas.calls)).toBe(false);
-
-    const emptyVertices = canvas.calls.filter(
-      (call) =>
-        (call.op === 'moveTo' || call.op === 'lineTo') &&
-        call.strokeStyle === '#00ff00',
-    );
-    expect(emptyVertices.map((call) => call.args)).toEqual([
-      [0, 40],
-      [320, 40],
-    ]);
-  });
-});
-
-describe('createMirrorBarsVisualizer', () => {
-  it('draws symmetric mirrored bars above and below the center horizon, decays across silent frames, and clears smoothed levels on reset', () => {
-    const plugin = createMirrorBarsVisualizer();
-    const canvas = createFakeCanvasContext();
-
-    const loudFreq = new Uint8Array(128).fill(255);
-    plugin.render(
-      canvas.ctx,
-      makeFrame({ width: 320, height: 84, frequencyData: loudFreq, isPlaying: true }),
-    );
-
-    const fillCalls = canvas.calls.filter((call) => call.op === 'fillRect');
-    expect(fillCalls[0]?.fillStyle).toBe('#000000');
-    expect(fillCalls[1]).toMatchObject({
-      fillStyle: '#0e3315',
-      args: [0, 42, 320, 1],
-    });
-
-    const centerY = 42;
-    const barRects = fillCalls.slice(2);
-    const aboveRects = barRects.filter((call) => call.args[1] < centerY);
-    const belowRects = barRects.filter((call) => call.args[1] >= centerY);
-    expect(aboveRects.length).toBeGreaterThan(0);
-    expect(aboveRects).toHaveLength(belowRects.length);
-    expect(barRects.some((call) => call.fillStyle === '#00ff00')).toBe(true);
-    expect(barRects.some((call) => call.fillStyle === '#ffcc00')).toBe(true);
-    expect(barRects.some((call) => call.fillStyle === '#ff2222')).toBe(true);
-
-    // Every upper segment matches its lower mirrored counterpart in X, width, height, and color.
-    expect(
-      aboveRects.map((call) => ({
-        x: call.args[0],
-        w: call.args[2],
-        h: call.args[3],
-        fillStyle: call.fillStyle,
-      })),
-    ).toEqual(
-      belowRects.map((call) => ({
-        x: call.args[0],
-        w: call.args[2],
-        h: call.args[3],
-        fillStyle: call.fillStyle,
-      })),
-    );
-
-    // Silent frame decays smoothed levels rather than snapping straight to zero.
-    canvas.reset();
-    const silentFreq = new Uint8Array(128).fill(0);
-    plugin.render(
-      canvas.ctx,
-      makeFrame({ width: 320, height: 84, frequencyData: silentFreq, isPlaying: true }),
-    );
-    const decayedBars = canvas.calls
-      .filter((call) => call.op === 'fillRect')
-      .slice(2);
-    expect(decayedBars.length).toBeGreaterThan(0);
-    expect(decayedBars.some((call) => call.fillStyle === '#ff2222')).toBe(false);
-
-    // reset() wipes smoothed levels immediately.
-    plugin.reset?.();
-    canvas.reset();
-    plugin.render(
-      canvas.ctx,
-      makeFrame({ width: 320, height: 84, frequencyData: silentFreq, isPlaying: true }),
-    );
-    const postResetRects = canvas.calls.filter((call) => call.op === 'fillRect');
-    expect(postResetRects).toHaveLength(2);
-    expect(postResetRects.map((call) => call.fillStyle)).toEqual(['#000000', '#0e3315']);
-  });
-
-  it('guards zero dimensions and empty frequency buffers without NaN draw arguments', () => {
-    const plugin = createMirrorBarsVisualizer();
-    const canvas = createFakeCanvasContext();
-
-    plugin.render(canvas.ctx, makeFrame({ width: 0, height: 84 }));
-    plugin.render(canvas.ctx, makeFrame({ width: 320, height: 0 }));
-    expect(canvas.calls).toHaveLength(0);
-
-    plugin.render(
-      canvas.ctx,
-      makeFrame({ frequencyData: new Uint8Array(0), isPlaying: true }),
-    );
-    expect(hasNaNArg(canvas.calls)).toBe(false);
-    expect(
-      canvas.calls
-        .filter((call) => call.op === 'fillRect')
-        .map((call) => call.fillStyle),
-    ).toEqual(['#000000', '#0e3315']);
+    ).toHaveLength(2);
   });
 });
 
@@ -429,8 +668,12 @@ describe('createAudioAnalyserBridge', () => {
     // sample(true) reads live data; sample(false) fills silent baseline buffers.
     const live = firstBridge.sample(true);
     expect(live.hasLiveSignal).toBe(true);
-    expect(live.frequencyData.slice(0, 4)).toEqual(new Uint8Array([200, 140, 80, 0]));
-    expect(live.timeDomainData.slice(0, 4)).toEqual(new Uint8Array([20, 128, 240, 128]));
+    expect(live.frequencyData.slice(0, 4)).toEqual(
+      new Uint8Array([200, 140, 80, 0]),
+    );
+    expect(live.timeDomainData.slice(0, 4)).toEqual(
+      new Uint8Array([20, 128, 240, 128]),
+    );
 
     const paused = firstBridge.sample(false);
     expect(paused.hasLiveSignal).toBe(false);
@@ -445,7 +688,9 @@ describe('createAudioAnalyserBridge', () => {
     const detachedSample = firstBridge.sample(true);
     expect(detachedSample.hasLiveSignal).toBe(false);
     expect(detachedSample.frequencyData.every((byte) => byte === 0)).toBe(true);
-    expect(detachedSample.timeDomainData.every((byte) => byte === 128)).toBe(true);
+    expect(detachedSample.timeDomainData.every((byte) => byte === 128)).toBe(
+      true,
+    );
   });
 
   it('degrades gracefully to silent baseline buffers when AudioContext is missing or throws on construction or source creation', () => {
@@ -461,9 +706,13 @@ describe('createAudioAnalyserBridge', () => {
     const missingSample = missingBridge.sample(true);
     expect(missingSample.hasLiveSignal).toBe(false);
     expect(missingSample.frequencyData.every((byte) => byte === 0)).toBe(true);
-    expect(missingSample.timeDomainData.every((byte) => byte === 128)).toBe(true);
+    expect(missingSample.timeDomainData.every((byte) => byte === 128)).toBe(
+      true,
+    );
 
-    const constructThrowCtrl = createFakeAudioContextCtor({ throwOnConstruct: true });
+    const constructThrowCtrl = createFakeAudioContextCtor({
+      throwOnConstruct: true,
+    });
     const audioElConstruct = document.createElement('audio');
     const constructThrowBridge = createAudioAnalyserBridge({
       audioContextCtor: constructThrowCtrl.AudioContextCtor,
@@ -474,9 +723,13 @@ describe('createAudioAnalyserBridge', () => {
     const constructSample = constructThrowBridge.sample(true);
     expect(constructSample.hasLiveSignal).toBe(false);
     expect(constructSample.frequencyData.every((byte) => byte === 0)).toBe(true);
-    expect(constructSample.timeDomainData.every((byte) => byte === 128)).toBe(true);
+    expect(constructSample.timeDomainData.every((byte) => byte === 128)).toBe(
+      true,
+    );
 
-    const sourceThrowCtrl = createFakeAudioContextCtor({ throwOnCreateSource: true });
+    const sourceThrowCtrl = createFakeAudioContextCtor({
+      throwOnCreateSource: true,
+    });
     const audioElSource = document.createElement('audio');
     const sourceThrowBridge = createAudioAnalyserBridge({
       audioContextCtor: sourceThrowCtrl.AudioContextCtor,
@@ -488,7 +741,9 @@ describe('createAudioAnalyserBridge', () => {
     const sourceSample = sourceThrowBridge.sample(true);
     expect(sourceSample.hasLiveSignal).toBe(false);
     expect(sourceSample.frequencyData.every((byte) => byte === 0)).toBe(true);
-    expect(sourceSample.timeDomainData.every((byte) => byte === 128)).toBe(true);
+    expect(sourceSample.timeDomainData.every((byte) => byte === 128)).toBe(
+      true,
+    );
   });
 
   it('preserves direct passthrough to destination when createAnalyser throws after createMediaElementSource succeeds', () => {

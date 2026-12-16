@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {
   computed,
-  nextTick,
   onMounted,
   onUnmounted,
   ref,
@@ -12,11 +11,17 @@ import { useConnection, type ConnectionStore } from '../state/connection';
 import { usePlayer, type PlayerStore } from '../state/player';
 import { createAudioAnalyserBridge } from '../visualizers/audioAnalyser';
 import { createVisualizerRegistry } from '../visualizers/registry';
-import type {
-  AudioAnalyserBridge,
-  VisualizerFrame,
-  VisualizerPlugin,
-  VisualizerRegistry,
+import {
+  createThreeVisualizerHost,
+  renderTechnozenFallback2D,
+} from '../visualizers/threeHost';
+import {
+  isThreeVisualizerPlugin,
+  type AudioAnalyserBridge,
+  type ThreeRendererFactory,
+  type VisualizerFrame,
+  type VisualizerPlugin,
+  type VisualizerRegistry,
 } from '../visualizers/types';
 
 interface Props {
@@ -25,18 +30,45 @@ interface Props {
   audioElement?: HTMLAudioElement | null;
   registry?: VisualizerRegistry;
   analyserBridge?: AudioAnalyserBridge;
+  threeRendererFactory?: ThreeRendererFactory;
 }
 
 const MIN_CANVAS_WIDTH = 240;
 const MAX_CANVAS_WIDTH = 1280;
 const DEFAULT_CANVAS_WIDTH = 640;
+const MIN_CANVAS_HEIGHT = 80;
+const MAX_CANVAS_HEIGHT = 320;
+const DEFAULT_CANVAS_HEIGHT = 148;
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
 function readReducedMotionPreference(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+  if (
+    typeof window === 'undefined' ||
+    typeof window.matchMedia !== 'function'
+  ) {
     return false;
   }
   return Boolean(window.matchMedia(REDUCED_MOTION_QUERY).matches);
+}
+
+function clampCanvasWidth(width: number): number {
+  if (!Number.isFinite(width) || width <= 0) {
+    return DEFAULT_CANVAS_WIDTH;
+  }
+  return Math.min(
+    MAX_CANVAS_WIDTH,
+    Math.max(MIN_CANVAS_WIDTH, Math.round(width)),
+  );
+}
+
+function clampCanvasHeight(height: number): number {
+  if (!Number.isFinite(height) || height <= 0) {
+    return DEFAULT_CANVAS_HEIGHT;
+  }
+  return Math.min(
+    MAX_CANVAS_HEIGHT,
+    Math.max(MIN_CANVAS_HEIGHT, Math.round(height)),
+  );
 }
 
 const props = defineProps<Props>();
@@ -61,6 +93,8 @@ const plugins = shallowRef<readonly VisualizerPlugin[]>([]);
 const activePluginId = ref<string | null>(null);
 const collapsed = ref<boolean>(false);
 const reducedMotion = ref<boolean>(readReducedMotionPreference());
+const webglUnavailable = ref<boolean>(false);
+const stageEl = ref<HTMLElement | null>(null);
 const canvasEl = ref<HTMLCanvasElement | null>(null);
 
 const activePlugin = computed<VisualizerPlugin | null>(() => {
@@ -71,6 +105,14 @@ const activePlugin = computed<VisualizerPlugin | null>(() => {
     plugins.value.find((plugin) => plugin.id === activePluginId.value) ?? null
   );
 });
+
+const renderSurfaceMode = computed<'3d' | '2d'>(() =>
+  activePlugin.value !== null &&
+  isThreeVisualizerPlugin(activePlugin.value) &&
+  !webglUnavailable.value
+    ? '3d'
+    : '2d',
+);
 
 const statusBadge = computed<{ label: string; badgeClass: string }>(() => {
   if (reducedMotion.value) {
@@ -95,16 +137,16 @@ let attachedElement: HTMLAudioElement | null = null;
 let motionMediaQuery: MediaQueryList | null = null;
 let unsubscribeRegistry: (() => void) | null = null;
 let disconnectHandled = false;
+let stageWidth = DEFAULT_CANVAS_WIDTH;
+let stageHeight = DEFAULT_CANVAS_HEIGHT;
+let resizeObserver: ResizeObserver | null = null;
+let observedCanvas: HTMLCanvasElement | null = null;
 
-function clampCanvasWidth(width: number): number {
-  if (!Number.isFinite(width) || width <= 0) {
-    return DEFAULT_CANVAS_WIDTH;
-  }
-  return Math.min(
-    MAX_CANVAS_WIDTH,
-    Math.max(MIN_CANVAS_WIDTH, Math.round(width)),
-  );
-}
+const threeHost = createThreeVisualizerHost({
+  rendererFactory: props.threeRendererFactory,
+  onContextLost: handleThreeContextLost,
+  onContextRestored: handleThreeContextRestored,
+});
 
 function resetPluginSafely(plugin: VisualizerPlugin | null | undefined): void {
   if (!plugin?.reset) {
@@ -117,13 +159,22 @@ function resetPluginSafely(plugin: VisualizerPlugin | null | undefined): void {
   }
 }
 
+function resetActiveVisualizer(): void {
+  if (renderSurfaceMode.value === '3d') {
+    threeHost.resetActiveScene();
+  } else {
+    resetPluginSafely(activePlugin.value);
+  }
+}
+
 function shouldAnimate(): boolean {
   return (
     isMounted &&
     !collapsed.value &&
     !reducedMotion.value &&
     connection.isConnected.value &&
-    activePlugin.value !== null
+    activePlugin.value !== null &&
+    !(renderSurfaceMode.value === '3d' && threeHost.isContextLost())
   );
 }
 
@@ -134,6 +185,26 @@ function stopLoop(): void {
   }
 }
 
+function buildFrame(
+  width: number,
+  height: number,
+  timestampMs: number,
+): VisualizerFrame {
+  const playing =
+    connection.isConnected.value &&
+    player.isPlaying.value &&
+    !reducedMotion.value;
+  const snapshot = bridge.sample(playing);
+  return {
+    width,
+    height,
+    frequencyData: snapshot.frequencyData,
+    timeDomainData: snapshot.timeDomainData,
+    isPlaying: playing,
+    timestampMs,
+  };
+}
+
 function renderSingleFrame(timestampMs: number): void {
   const plugin = activePlugin.value;
   const canvas = canvasEl.value;
@@ -141,11 +212,26 @@ function renderSingleFrame(timestampMs: number): void {
     return;
   }
 
-  if (canvas.clientWidth > 0) {
-    const targetWidth = clampCanvasWidth(canvas.clientWidth);
-    if (canvas.width !== targetWidth) {
-      canvas.width = targetWidth;
+  if (renderSurfaceMode.value === '3d') {
+    if (!threeHost.isMounted() || threeHost.isContextLost()) {
+      return;
     }
+    const frame = buildFrame(stageWidth, stageHeight, timestampMs);
+    threeHost.renderFrame(frame);
+    return;
+  }
+
+  if (canvas.clientWidth > 0) {
+    stageWidth = clampCanvasWidth(canvas.clientWidth);
+  }
+  if (canvas.clientHeight > 0) {
+    stageHeight = clampCanvasHeight(canvas.clientHeight);
+  }
+  if (canvas.width !== stageWidth) {
+    canvas.width = stageWidth;
+  }
+  if (canvas.height !== stageHeight) {
+    canvas.height = stageHeight;
   }
 
   const ctx = canvas.getContext('2d');
@@ -153,17 +239,11 @@ function renderSingleFrame(timestampMs: number): void {
     return;
   }
 
-  const playing =
-    connection.isConnected.value && player.isPlaying.value && !reducedMotion.value;
-  const snapshot = bridge.sample(playing);
-  const frame: VisualizerFrame = {
-    width: canvas.width,
-    height: canvas.height,
-    frequencyData: snapshot.frequencyData,
-    timeDomainData: snapshot.timeDomainData,
-    isPlaying: playing,
-    timestampMs,
-  };
+  const frame = buildFrame(canvas.width, canvas.height, timestampMs);
+  if (isThreeVisualizerPlugin(plugin)) {
+    renderTechnozenFallback2D(ctx, frame);
+    return;
+  }
 
   try {
     plugin.render(ctx, frame);
@@ -218,6 +298,140 @@ function detachAudioBridge(): void {
   attachedElement = null;
 }
 
+function syncSurfaceAndPlayback(): void {
+  if (!isMounted || collapsed.value) {
+    stopLoop();
+    return;
+  }
+
+  if (resizeObserver === null && stageEl.value !== null) {
+    attachResizeObserver(stageEl.value);
+  }
+
+  const plugin = activePlugin.value;
+  const canvas = canvasEl.value;
+  if (!plugin || !canvas) {
+    stopLoop();
+    return;
+  }
+
+  if (resizeObserver !== null && observedCanvas !== canvas) {
+    if (observedCanvas !== null) {
+      resizeObserver.unobserve(observedCanvas);
+    }
+    resizeObserver.observe(canvas);
+    observedCanvas = canvas;
+  }
+
+  if (player.isPlaying.value && connection.isConnected.value) {
+    ensureAudioBridgeAttached();
+    bridge.resume();
+  }
+
+  if (renderSurfaceMode.value === '3d' && isThreeVisualizerPlugin(plugin)) {
+    if (!threeHost.isMounted()) {
+      if (canvas.clientWidth > 0) {
+        stageWidth = clampCanvasWidth(canvas.clientWidth);
+      }
+      if (canvas.clientHeight > 0) {
+        stageHeight = clampCanvasHeight(canvas.clientHeight);
+      }
+      if (!threeHost.mount(canvas, stageWidth, stageHeight)) {
+        webglUnavailable.value = true;
+        stopLoop();
+        return;
+      }
+    }
+    threeHost.setPlugin(plugin);
+  }
+
+  syncAnimationLoop();
+}
+
+function handleThreeContextLost(): void {
+  stopLoop();
+}
+
+function handleThreeContextRestored(): void {
+  if (!isMounted || collapsed.value) {
+    return;
+  }
+  syncAnimationLoop();
+}
+
+function applyStageResize(rawWidth: number, rawHeight: number): void {
+  if (
+    !Number.isFinite(rawWidth) ||
+    !Number.isFinite(rawHeight) ||
+    rawWidth <= 0 ||
+    rawHeight <= 0
+  ) {
+    return;
+  }
+
+  const nextWidth = clampCanvasWidth(rawWidth);
+  const nextHeight = clampCanvasHeight(rawHeight);
+  if (nextWidth === stageWidth && nextHeight === stageHeight) {
+    return;
+  }
+
+  stageWidth = nextWidth;
+  stageHeight = nextHeight;
+
+  if (renderSurfaceMode.value === '3d' && threeHost.isMounted()) {
+    threeHost.resize(nextWidth, nextHeight);
+  } else if (canvasEl.value !== null) {
+    if (canvasEl.value.width !== nextWidth) {
+      canvasEl.value.width = nextWidth;
+    }
+    if (canvasEl.value.height !== nextHeight) {
+      canvasEl.value.height = nextHeight;
+    }
+  }
+
+  if (
+    isMounted &&
+    !collapsed.value &&
+    !shouldAnimate() &&
+    !(renderSurfaceMode.value === '3d' && threeHost.isContextLost())
+  ) {
+    renderSingleFrame(0);
+  }
+}
+
+function teardownResizeObserver(): void {
+  if (resizeObserver !== null) {
+    resizeObserver.disconnect();
+    resizeObserver = null;
+  }
+  observedCanvas = null;
+}
+
+function attachResizeObserver(stage: HTMLElement | null): void {
+  teardownResizeObserver();
+  if (stage === null || typeof ResizeObserver === 'undefined') {
+    return;
+  }
+  resizeObserver = new ResizeObserver((entries) => {
+    const entry = entries[entries.length - 1];
+    const canvas = canvasEl.value;
+    const rawWidth =
+      canvas !== null && canvas.clientWidth > 0
+        ? canvas.clientWidth
+        : (entry?.contentRect?.width ?? 0);
+    const rawHeight =
+      canvas !== null && canvas.clientHeight > 0
+        ? canvas.clientHeight
+        : (entry?.contentRect?.height ?? 0);
+    applyStageResize(rawWidth, rawHeight);
+  });
+  resizeObserver.observe(stage);
+  if (canvasEl.value !== null) {
+    resizeObserver.observe(canvasEl.value);
+    observedCanvas = canvasEl.value;
+  }
+}
+
 function syncFromRegistry(registry: VisualizerRegistry): void {
   const previousPlugin = activePlugin.value;
   const nextList = registry.list();
@@ -227,9 +441,15 @@ function syncFromRegistry(registry: VisualizerRegistry): void {
       : undefined;
 
   if (!nextMatch) {
-    resetPluginSafely(previousPlugin);
+    if (previousPlugin !== null && !isThreeVisualizerPlugin(previousPlugin)) {
+      resetPluginSafely(previousPlugin);
+    }
     activePluginId.value = nextList[0]?.id ?? null;
-  } else if (previousPlugin !== null && nextMatch !== previousPlugin) {
+  } else if (
+    previousPlugin !== null &&
+    nextMatch !== previousPlugin &&
+    !isThreeVisualizerPlugin(previousPlugin)
+  ) {
     resetPluginSafely(previousPlugin);
   }
 
@@ -239,19 +459,9 @@ function syncFromRegistry(registry: VisualizerRegistry): void {
     return;
   }
 
-  if (activePlugin.value === null) {
+  if (activePlugin.value === null || renderSurfaceMode.value !== '3d') {
     stopLoop();
-    return;
-  }
-
-  if (canvasEl.value !== null) {
-    syncAnimationLoop();
-  } else if (!collapsed.value) {
-    void nextTick(() => {
-      if (isMounted && !collapsed.value) {
-        syncAnimationLoop();
-      }
-    });
+    threeHost.unmount();
   }
 }
 
@@ -271,26 +481,29 @@ function activatePluginById(nextId: string | null): void {
     return;
   }
   const previousPlugin = activePlugin.value;
-  resetPluginSafely(previousPlugin);
-  activePluginId.value = nextId;
-
-  if (player.isPlaying.value && !collapsed.value) {
-    ensureAudioBridgeAttached();
-    bridge.resume();
+  if (previousPlugin !== null && !isThreeVisualizerPlugin(previousPlugin)) {
+    resetPluginSafely(previousPlugin);
   }
 
-  if (isMounted && !collapsed.value) {
-    if (shouldAnimate()) {
-      startLoop();
-    } else if (canvasEl.value !== null) {
-      renderSingleFrame(0);
-    } else {
-      void nextTick(() => {
-        if (isMounted && !collapsed.value && !shouldAnimate()) {
-          renderSingleFrame(0);
-        }
-      });
-    }
+  activePluginId.value = nextId;
+
+  const nextPlugin = activePlugin.value;
+  if (
+    nextPlugin === null ||
+    !isThreeVisualizerPlugin(nextPlugin) ||
+    webglUnavailable.value
+  ) {
+    stopLoop();
+    threeHost.unmount();
+  }
+
+  if (
+    player.isPlaying.value &&
+    connection.isConnected.value &&
+    !collapsed.value
+  ) {
+    ensureAudioBridgeAttached();
+    bridge.resume();
   }
 }
 
@@ -304,7 +517,11 @@ function onSelectChange(event: Event): void {
 }
 
 function cycleVisualizer(): void {
-  if (player.isPlaying.value && !collapsed.value) {
+  if (
+    player.isPlaying.value &&
+    connection.isConnected.value &&
+    !collapsed.value
+  ) {
     ensureAudioBridgeAttached();
     bridge.resume();
   }
@@ -314,23 +531,14 @@ function cycleVisualizer(): void {
   }
 }
 
-async function toggleCollapse(): Promise<void> {
+function toggleCollapse(): void {
   const nextCollapsed = !collapsed.value;
   collapsed.value = nextCollapsed;
   if (nextCollapsed) {
     stopLoop();
-    return;
+    threeHost.unmount();
+    teardownResizeObserver();
   }
-
-  await nextTick();
-  if (!isMounted || collapsed.value) {
-    return;
-  }
-  if (player.isPlaying.value) {
-    ensureAudioBridgeAttached();
-    bridge.resume();
-  }
-  syncAnimationLoop();
 }
 
 function handleReducedMotionChange(event?: MediaQueryListEvent): void {
@@ -343,7 +551,8 @@ function handleReducedMotionChange(event?: MediaQueryListEvent): void {
   }
   reducedMotion.value = nextReduced;
   if (nextReduced) {
-    resetPluginSafely(activePlugin.value);
+    stopLoop();
+    resetActiveVisualizer();
   } else if (
     connection.isConnected.value &&
     player.isPlaying.value &&
@@ -356,7 +565,10 @@ function handleReducedMotionChange(event?: MediaQueryListEvent): void {
 }
 
 function setupReducedMotionWatcher(): void {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+  if (
+    typeof window === 'undefined' ||
+    typeof window.matchMedia !== 'function'
+  ) {
     reducedMotion.value = false;
     return;
   }
@@ -383,7 +595,7 @@ function teardownReducedMotionWatcher(): void {
 
 function handleDisconnect(): void {
   stopLoop();
-  resetPluginSafely(activePlugin.value);
+  resetActiveVisualizer();
   detachAudioBridge();
   disconnectHandled = true;
   if (isMounted && !collapsed.value) {
@@ -404,11 +616,33 @@ watch(
 );
 
 watch(
+  renderSurfaceMode,
+  (nextMode, prevMode) => {
+    if (prevMode === '3d' && nextMode !== '3d') {
+      stopLoop();
+      threeHost.unmount();
+    }
+  },
+  { flush: 'sync' },
+);
+
+watch(
+  [() => collapsed.value, renderSurfaceMode, activePlugin],
+  () => {
+    if (!isMounted) {
+      return;
+    }
+    syncSurfaceAndPlayback();
+  },
+  { flush: 'post' },
+);
+
+watch(
   () => connection.isConnected.value,
   (connected) => {
     if (connected) {
       disconnectHandled = false;
-      if (player.isPlaying.value && !collapsed.value) {
+      if (player.isPlaying.value && !collapsed.value && !reducedMotion.value) {
         ensureAudioBridgeAttached();
         bridge.resume();
       }
@@ -422,7 +656,7 @@ watch(
     }
 
     stopLoop();
-    resetPluginSafely(activePlugin.value);
+    resetActiveVisualizer();
     detachAudioBridge();
     if (isMounted && !collapsed.value) {
       renderSingleFrame(0);
@@ -449,6 +683,7 @@ watch(
 onMounted(() => {
   isMounted = true;
   setupReducedMotionWatcher();
+  attachResizeObserver(stageEl.value);
   if (
     player.isPlaying.value &&
     (props.audioElement ?? null) !== null &&
@@ -457,12 +692,14 @@ onMounted(() => {
     ensureAudioBridgeAttached();
     bridge.resume();
   }
-  syncAnimationLoop();
+  syncSurfaceAndPlayback();
 });
 
 onUnmounted(() => {
   isMounted = false;
   stopLoop();
+  threeHost.unmount();
+  teardownResizeObserver();
   teardownReducedMotionWatcher();
   if (unsubscribeRegistry !== null) {
     unsubscribeRegistry();
@@ -515,14 +752,16 @@ onUnmounted(() => {
     <div
       v-if="!collapsed"
       id="headunit-visualizer-stage"
+      ref="stageEl"
       class="vis-stage"
     >
       <canvas
         v-if="activePlugin !== null"
+        :key="renderSurfaceMode"
         ref="canvasEl"
         class="vis-canvas"
         width="640"
-        height="84"
+        height="148"
         role="img"
         :aria-label="canvasAriaLabel"
         title="Click to switch visualizer"
