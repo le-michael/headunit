@@ -27,6 +27,7 @@ import (
 
 	"go.senan.xyz/taglib"
 
+	"headunit/internal/auth"
 	"headunit/internal/config"
 	"headunit/internal/store"
 	"headunit/internal/stream"
@@ -1037,16 +1038,20 @@ func TestStartupAndServeFailureCleanup(t *testing.T) {
 
 	t.Run("invalid env config", func(t *testing.T) {
 		tests := []struct {
-			name               string
-			port               string
-			scanInterval       string
-			authSecretKey      string
-			uploadsEnabled     string
-			uploadMaxFileBytes string
+			name                   string
+			port                   string
+			scanInterval           string
+			authSecretKey          string
+			bootstrapAdminUser     string
+			bootstrapAdminPassword string
+			uploadsEnabled         string
+			uploadMaxFileBytes     string
 		}{
 			{name: "PORT=0", port: "0", scanInterval: "0"},
 			{name: "SCAN_INTERVAL=-1s", port: "4533", scanInterval: "-1s"},
 			{name: "AUTH_SECRET_KEY=invalid", port: "4533", scanInterval: "0", authSecretKey: "bad-secret-value"},
+			{name: "BOOTSTRAP_ADMIN_USER without password", port: "4533", scanInterval: "0", bootstrapAdminUser: "admin"},
+			{name: "BOOTSTRAP_ADMIN_PASSWORD without user", port: "4533", scanInterval: "0", bootstrapAdminPassword: "secret-bootstrap-password"},
 			{name: "UPLOADS_ENABLED=maybe", port: "4533", scanInterval: "0", uploadsEnabled: "maybe"},
 			{name: "UPLOAD_MAX_FILE_BYTES=0", port: "4533", scanInterval: "0", uploadMaxFileBytes: "0"},
 			{name: "UPLOAD_MAX_FILE_BYTES=-1", port: "4533", scanInterval: "0", uploadMaxFileBytes: "-1"},
@@ -1057,8 +1062,11 @@ func TestStartupAndServeFailureCleanup(t *testing.T) {
 				t.Setenv("PORT", tc.port)
 				t.Setenv("MUSIC_DIR", t.TempDir())
 				t.Setenv("DATA_DIR", t.TempDir())
+				t.Setenv("WEB_DIR", "")
 				t.Setenv("SCAN_INTERVAL", tc.scanInterval)
 				t.Setenv("AUTH_SECRET_KEY", tc.authSecretKey)
+				t.Setenv("BOOTSTRAP_ADMIN_USER", tc.bootstrapAdminUser)
+				t.Setenv("BOOTSTRAP_ADMIN_PASSWORD", tc.bootstrapAdminPassword)
 				t.Setenv("UPLOADS_ENABLED", tc.uploadsEnabled)
 				t.Setenv("UPLOAD_MAX_FILE_BYTES", tc.uploadMaxFileBytes)
 
@@ -1068,6 +1076,9 @@ func TestStartupAndServeFailureCleanup(t *testing.T) {
 				}
 				if tc.authSecretKey != "" && strings.Contains(err.Error(), tc.authSecretKey) {
 					t.Errorf("run() error leaked AUTH_SECRET_KEY: %v", err)
+				}
+				if tc.bootstrapAdminPassword != "" && strings.Contains(err.Error(), tc.bootstrapAdminPassword) {
+					t.Errorf("run() error leaked BOOTSTRAP_ADMIN_PASSWORD: %v", err)
 				}
 			})
 		}
@@ -1089,8 +1100,11 @@ func TestStartupAndServeFailureCleanup(t *testing.T) {
 		t.Setenv("PORT", port)
 		t.Setenv("MUSIC_DIR", t.TempDir())
 		t.Setenv("DATA_DIR", dataDir)
+		t.Setenv("WEB_DIR", "")
 		t.Setenv("SCAN_INTERVAL", "0")
 		t.Setenv("AUTH_SECRET_KEY", "")
+		t.Setenv("BOOTSTRAP_ADMIN_USER", "")
+		t.Setenv("BOOTSTRAP_ADMIN_PASSWORD", "")
 		t.Setenv("UPLOADS_ENABLED", "")
 		t.Setenv("UPLOAD_MAX_FILE_BYTES", "")
 
@@ -1855,6 +1869,12 @@ func assertResourcesClosed(t *testing.T, srv *server) {
 		t.Errorf("store.TrackCount() succeeded after shutdown, want closed-DB error")
 	}
 
+	if srv.web != nil {
+		if _, _, err := srv.web.openRegularFile("index.html"); !errors.Is(err, os.ErrClosed) {
+			t.Errorf("web.openRegularFile(index.html) after close error = %v, want errors.Is(err, os.ErrClosed)", err)
+		}
+	}
+
 	for _, src := range []string{store.SourceMusic, store.SourceUploads} {
 		req := httptest.NewRequest(http.MethodGet, "/rest/stream", nil)
 		rec := httptest.NewRecorder()
@@ -1885,4 +1905,389 @@ func assertDBReopensCleanly(t *testing.T, dbPath string, wantCount int64) {
 	if count != wantCount {
 		t.Errorf("TrackCount() = %d, want %d", count, wantCount)
 	}
+}
+
+func startLiveTestServer(t *testing.T, cfg config.Config, logger *slog.Logger) (*server, string) {
+	t.Helper()
+
+	srv, err := newServer(context.Background(), cfg, logger)
+	if err != nil {
+		t.Fatalf("newServer() unexpected error: %v", err)
+	}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		_ = srv.closeResources()
+		t.Fatalf("net.Listen() unexpected error: %v", err)
+	}
+	baseURL := "http://" + ln.Addr().String()
+
+	runCtx, runCancel := context.WithCancel(context.Background())
+	serveErrCh := make(chan error, 1)
+	go func() {
+		serveErrCh <- srv.serve(runCtx, ln)
+	}()
+
+	t.Cleanup(func() {
+		runCancel()
+		select {
+		case err := <-serveErrCh:
+			if err != nil {
+				t.Errorf("cleanup: server.serve returned unexpected error: %v", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Errorf("cleanup: timed out waiting for server.serve to exit")
+		}
+	})
+
+	return srv, baseURL
+}
+
+func assertDBUserCount(t *testing.T, dbPath string, wantCount int) []store.User {
+	t.Helper()
+
+	st, err := store.Open(context.Background(), dbPath)
+	if err != nil {
+		t.Fatalf("store.Open(%q) unexpected error: %v", dbPath, err)
+	}
+	defer func() {
+		if closeErr := st.Close(); closeErr != nil {
+			t.Errorf("st.Close() unexpected error: %v", closeErr)
+		}
+	}()
+
+	users, err := st.ListUsers(context.Background())
+	if err != nil {
+		t.Fatalf("ListUsers() unexpected error: %v", err)
+	}
+	if len(users) != wantCount {
+		t.Fatalf("len(users) = %d, want %d (%+v)", len(users), wantCount, users)
+	}
+	return users
+}
+
+func TestWebDirServingAndDisabledMode(t *testing.T) {
+	t.Run("WEB_DIR enabled serves SPA and assets alongside healthz and rest", func(t *testing.T) {
+		webDir := seedTestWebDir(t)
+		cfg := config.Config{
+			Port:         "4533",
+			MusicDir:     t.TempDir(),
+			DataDir:      t.TempDir(),
+			WebDir:       webDir,
+			ScanInterval: 0,
+		}
+		_, baseURL := startLiveTestServer(t, cfg, slog.New(slog.DiscardHandler))
+		client := &http.Client{Timeout: 5 * time.Second}
+		t.Cleanup(client.CloseIdleConnections)
+
+		rootResp, rootBody := doHTTPRequest(t, client, http.MethodGet, baseURL+"/", nil, nil)
+		if got, want := rootResp.StatusCode, http.StatusOK; got != want {
+			t.Fatalf("GET / status = %d, want %d", got, want)
+		}
+		assertWebSecurityHeaders(t, rootResp.Header)
+		if got, want := rootResp.Header.Get("Cache-Control"), "no-cache"; got != want {
+			t.Errorf("GET / Cache-Control = %q, want %q", got, want)
+		}
+		if !strings.Contains(string(rootBody), `<div id="app"></div>`) {
+			t.Errorf("GET / body = %q, want <div id=\"app\"></div>", string(rootBody))
+		}
+
+		assetResp, _ := doHTTPRequest(t, client, http.MethodGet, baseURL+"/assets/app-abc.js", nil, nil)
+		if got, want := assetResp.StatusCode, http.StatusOK; got != want {
+			t.Fatalf("GET /assets/app-abc.js status = %d, want %d", got, want)
+		}
+		if got, want := assetResp.Header.Get("Cache-Control"), "public, max-age=31536000, immutable"; got != want {
+			t.Errorf("GET /assets/app-abc.js Cache-Control = %q, want %q", got, want)
+		}
+
+		spaResp, spaBody := doHTTPRequest(t, client, http.MethodGet, baseURL+"/albums/123", nil, nil)
+		if got, want := spaResp.StatusCode, http.StatusOK; got != want {
+			t.Fatalf("GET /albums/123 status = %d, want %d", got, want)
+		}
+		if !strings.Contains(string(spaBody), `<div id="app"></div>`) {
+			t.Errorf("GET /albums/123 body = %q, want <div id=\"app\"></div>", string(spaBody))
+		}
+
+		hzResp, hzBody := doHTTPRequest(t, client, http.MethodGet, baseURL+"/healthz", nil, nil)
+		if got, want := hzResp.StatusCode, http.StatusOK; got != want || string(hzBody) != "ok\n" {
+			t.Fatalf("GET /healthz = (%d, %q), want (200, ok\\n)", got, string(hzBody))
+		}
+
+		extEnv, _ := getJSONResponse(t, client, baseURL+"/rest/getOpenSubsonicExtensions?f=json")
+		assertJSONResponseEnvelope(t, extEnv, "ok")
+	})
+
+	t.Run("WEB_DIR unset returns 404 on root while keeping healthz and rest working", func(t *testing.T) {
+		cfg := config.Config{
+			Port:         "4533",
+			MusicDir:     t.TempDir(),
+			DataDir:      t.TempDir(),
+			WebDir:       "",
+			ScanInterval: 0,
+		}
+		_, baseURL := startLiveTestServer(t, cfg, slog.New(slog.DiscardHandler))
+		client := &http.Client{Timeout: 5 * time.Second}
+		t.Cleanup(client.CloseIdleConnections)
+
+		rootResp, _ := doHTTPRequest(t, client, http.MethodGet, baseURL+"/", nil, nil)
+		if got, want := rootResp.StatusCode, http.StatusNotFound; got != want {
+			t.Fatalf("GET / status = %d, want %d", got, want)
+		}
+
+		hzResp, hzBody := doHTTPRequest(t, client, http.MethodGet, baseURL+"/healthz", nil, nil)
+		if got, want := hzResp.StatusCode, http.StatusOK; got != want || string(hzBody) != "ok\n" {
+			t.Fatalf("GET /healthz = (%d, %q), want (200, ok\\n)", got, string(hzBody))
+		}
+
+		extEnv, _ := getJSONResponse(t, client, baseURL+"/rest/getOpenSubsonicExtensions?f=json")
+		assertJSONResponseEnvelope(t, extEnv, "ok")
+	})
+}
+
+type raceBootstrapStore struct {
+	st       *store.Store
+	cipher   *auth.PasswordCipher
+	raceUser string
+	racePass string
+	injected bool
+}
+
+func (r *raceBootstrapStore) ListUsers(ctx context.Context) ([]store.User, error) {
+	if !r.injected {
+		r.injected = true
+		ct, err := r.cipher.Encrypt(r.racePass)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := r.st.CreateUser(ctx, store.User{
+			Username:           r.raceUser,
+			PasswordCiphertext: ct,
+			IsAdmin:            true,
+		}); err != nil {
+			return nil, err
+		}
+		return []store.User{}, nil
+	}
+	return r.st.ListUsers(ctx)
+}
+
+func (r *raceBootstrapStore) CreateUser(ctx context.Context, user store.User) (*store.User, error) {
+	return r.st.CreateUser(ctx, user)
+}
+
+func TestBootstrapDefaultAdmin(t *testing.T) {
+	t.Run("unset bootstrap leaves zero users and fails closed with code 40", func(t *testing.T) {
+		dataDir := t.TempDir()
+		cfg := config.Config{
+			Port:         "4533",
+			MusicDir:     t.TempDir(),
+			DataDir:      dataDir,
+			ScanInterval: 0,
+		}
+		_, baseURL := startLiveTestServer(t, cfg, slog.New(slog.DiscardHandler))
+		client := &http.Client{Timeout: 5 * time.Second}
+		t.Cleanup(client.CloseIdleConnections)
+
+		pingEnv, _ := getJSONResponse(t, client, baseURL+"/rest/ping?f=json")
+		assertJSONResponseEnvelope(t, pingEnv, "failed")
+		if pingEnv.Error == nil || pingEnv.Error.Code != 40 {
+			t.Errorf("GET /rest/ping error = %+v, want code 40", pingEnv.Error)
+		}
+
+		assertDBUserCount(t, filepath.Join(dataDir, dbFilename), 0)
+	})
+
+	t.Run("fresh DB bootstraps admin user, allows login and getUser, and never logs password", func(t *testing.T) {
+		const (
+			adminUser = "admin"
+			adminPass = " boot-pass with spaces! "
+		)
+		var logBuf syncBuffer
+		logger := slog.New(slog.NewTextHandler(&logBuf, nil))
+
+		dataDir := t.TempDir()
+		cfg := config.Config{
+			Port:                   "4533",
+			MusicDir:               t.TempDir(),
+			DataDir:                dataDir,
+			ScanInterval:           0,
+			BootstrapAdminUser:     adminUser,
+			BootstrapAdminPassword: adminPass,
+		}
+		_, baseURL := startLiveTestServer(t, cfg, logger)
+		client := &http.Client{Timeout: 5 * time.Second}
+		t.Cleanup(client.CloseIdleConnections)
+
+		pingEnv, _ := getJSONResponse(t, client, withQueryParams(baseURL+"/rest/ping?f=json", saltedMD5Params(adminUser, adminPass, "boot-salt-1")))
+		assertJSONResponseEnvelope(t, pingEnv, "ok")
+
+		userParams := saltedMD5Params(adminUser, adminPass, "boot-salt-2")
+		userParams.Set("username", adminUser)
+		userEnv, _ := getJSONResponse(t, client, withQueryParams(baseURL+"/rest/getUser?f=json", userParams))
+		assertJSONResponseEnvelope(t, userEnv, "ok")
+		if userEnv.User == nil || userEnv.User.Username != adminUser || !userEnv.User.AdminRole {
+			t.Fatalf("getUser = %+v, want username=%q and AdminRole=true", userEnv.User, adminUser)
+		}
+
+		logs := logBuf.String()
+		if !strings.Contains(logs, "bootstrapped default admin user") {
+			t.Errorf("logs = %q, want substring %q", logs, "bootstrapped default admin user")
+		}
+		if !strings.Contains(logs, adminUser) {
+			t.Errorf("logs = %q, want username %q", logs, adminUser)
+		}
+		if strings.Contains(logs, adminPass) || strings.Contains(logs, strings.TrimSpace(adminPass)) {
+			t.Errorf("logs leaked bootstrap password: %q", logs)
+		}
+	})
+
+	t.Run("existing user skips bootstrap without overwriting password", func(t *testing.T) {
+		const (
+			existingUser = "alice"
+			existingPass = "alice-original-pw"
+		)
+		dataDir := t.TempDir()
+		key, err := auth.LoadOrCreateKey(dataDir, "")
+		if err != nil {
+			t.Fatalf("LoadOrCreateKey() unexpected error: %v", err)
+		}
+		cipher, err := auth.NewPasswordCipher(key)
+		if err != nil {
+			t.Fatalf("NewPasswordCipher() unexpected error: %v", err)
+		}
+		ct, err := cipher.Encrypt(existingPass)
+		if err != nil {
+			t.Fatalf("Encrypt() unexpected error: %v", err)
+		}
+
+		st, err := store.Open(context.Background(), filepath.Join(dataDir, dbFilename))
+		if err != nil {
+			t.Fatalf("store.Open() unexpected error: %v", err)
+		}
+		if _, err := st.CreateUser(context.Background(), store.User{
+			Username:           existingUser,
+			PasswordCiphertext: ct,
+			IsAdmin:            false,
+		}); err != nil {
+			_ = st.Close()
+			t.Fatalf("CreateUser() unexpected error: %v", err)
+		}
+		if err := st.Close(); err != nil {
+			t.Fatalf("st.Close() unexpected error: %v", err)
+		}
+
+		var logBuf syncBuffer
+		logger := slog.New(slog.NewTextHandler(&logBuf, nil))
+		cfg := config.Config{
+			Port:                   "4533",
+			MusicDir:               t.TempDir(),
+			DataDir:                dataDir,
+			ScanInterval:           0,
+			BootstrapAdminUser:     existingUser,
+			BootstrapAdminPassword: "overwrite-attempt-pw",
+		}
+		_, baseURL := startLiveTestServer(t, cfg, logger)
+		client := &http.Client{Timeout: 5 * time.Second}
+		t.Cleanup(client.CloseIdleConnections)
+
+		okEnv, _ := getJSONResponse(t, client, withQueryParams(baseURL+"/rest/ping?f=json", saltedMD5Params(existingUser, existingPass, "skip-salt-1")))
+		assertJSONResponseEnvelope(t, okEnv, "ok")
+
+		badEnv, _ := getJSONResponse(t, client, withQueryParams(baseURL+"/rest/ping?f=json", saltedMD5Params(existingUser, "overwrite-attempt-pw", "skip-salt-2")))
+		assertJSONResponseEnvelope(t, badEnv, "failed")
+		if badEnv.Error == nil || badEnv.Error.Code != 40 {
+			t.Errorf("ping with attempted overwrite password error = %+v, want code 40", badEnv.Error)
+		}
+
+		if strings.Contains(logBuf.String(), "bootstrapped default admin user") {
+			t.Errorf("logs = %q, must not log bootstrap creation when users already exist", logBuf.String())
+		}
+		users := assertDBUserCount(t, filepath.Join(dataDir, dbFilename), 1)
+		if users[0].Username != existingUser || users[0].IsAdmin {
+			t.Errorf("existing user = %+v, want username=%q and IsAdmin=false unchanged", users[0], existingUser)
+		}
+	})
+
+	t.Run("broken WebDir rolls back cleanly before bootstrap mutates users", func(t *testing.T) {
+		missingWebDir := filepath.Join(t.TempDir(), "missing-web")
+		noIndexWebDir := t.TempDir()
+
+		for _, tc := range []struct {
+			name   string
+			webDir string
+		}{
+			{name: "missing WebDir", webDir: missingWebDir},
+			{name: "WebDir missing index.html", webDir: noIndexWebDir},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				dataDir := t.TempDir()
+				cfg := config.Config{
+					Port:                   "4533",
+					MusicDir:               t.TempDir(),
+					DataDir:                dataDir,
+					WebDir:                 tc.webDir,
+					ScanInterval:           0,
+					BootstrapAdminUser:     "admin",
+					BootstrapAdminPassword: "boot-secret-password",
+				}
+
+				srv, err := newServer(context.Background(), cfg, slog.New(slog.DiscardHandler))
+				if err == nil {
+					_ = srv.closeResources()
+					t.Fatalf("newServer() error = nil, want error for %s", tc.name)
+				}
+				if srv != nil {
+					t.Fatalf("newServer() server = %+v, want nil", srv)
+				}
+
+				dbPath := filepath.Join(dataDir, dbFilename)
+				assertDBReopensCleanly(t, dbPath, 0)
+				assertDBUserCount(t, dbPath, 0)
+			})
+		}
+	})
+
+	t.Run("ErrAlreadyExists race is idempotent without logging", func(t *testing.T) {
+		dataDir := t.TempDir()
+		key, err := auth.LoadOrCreateKey(dataDir, "")
+		if err != nil {
+			t.Fatalf("LoadOrCreateKey() unexpected error: %v", err)
+		}
+		cipher, err := auth.NewPasswordCipher(key)
+		if err != nil {
+			t.Fatalf("NewPasswordCipher() unexpected error: %v", err)
+		}
+		st, err := store.Open(context.Background(), filepath.Join(dataDir, dbFilename))
+		if err != nil {
+			t.Fatalf("store.Open() unexpected error: %v", err)
+		}
+		t.Cleanup(func() { _ = st.Close() })
+
+		var logBuf syncBuffer
+		logger := slog.New(slog.NewTextHandler(&logBuf, nil))
+		raceSt := &raceBootstrapStore{
+			st:       st,
+			cipher:   cipher,
+			raceUser: "admin",
+			racePass: "winner-pass",
+		}
+		cfg := config.Config{
+			BootstrapAdminUser:     "admin",
+			BootstrapAdminPassword: "loser-pass-should-not-overwrite",
+		}
+
+		if err := bootstrapDefaultAdmin(context.Background(), raceSt, cipher, cfg, logger); err != nil {
+			t.Fatalf("bootstrapDefaultAdmin() unexpected error on ErrAlreadyExists race: %v", err)
+		}
+		if strings.Contains(logBuf.String(), "bootstrapped default admin user") {
+			t.Errorf("logs = %q, must not log creation on ErrAlreadyExists race", logBuf.String())
+		}
+		users, err := st.ListUsers(context.Background())
+		if err != nil {
+			t.Fatalf("ListUsers() unexpected error: %v", err)
+		}
+		if len(users) != 1 || users[0].Username != "admin" {
+			t.Fatalf("users = %+v, want single admin user", users)
+		}
+	})
 }

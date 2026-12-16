@@ -128,7 +128,7 @@ main() {
   # Host runner UID (e.g., 1001) may differ from non-root container PUID (1000), so allow traversal.
   chmod 0755 "$TMP_DIR" "$MUSIC_DIR"
 
-  export MUSIC_DIR HOST_PORT PUID PGID SCAN_INTERVAL=0 MUSIC_MOUNT_OPTS AUTH_SECRET_KEY=""
+  export MUSIC_DIR HOST_PORT PUID PGID SCAN_INTERVAL=0 MUSIC_MOUNT_OPTS AUTH_SECRET_KEY="" BOOTSTRAP_ADMIN_USER="" BOOTSTRAP_ADMIN_PASSWORD=""
 
   COMPOSE_STARTED=1
   docker compose -f "$COMPOSE_FILE" -p "$PROJECT_NAME" up -d --build

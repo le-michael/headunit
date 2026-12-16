@@ -14,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 
 	"headunit/internal/auth"
 	"headunit/internal/config"
@@ -37,8 +38,14 @@ type server struct {
 	store           *store.Store
 	streamer        *stream.DirectStreamer
 	scanner         *scanner.Service
+	web             *webHandler
 	httpSrv         *http.Server
 	shutdownTimeout time.Duration
+}
+
+type bootstrapUserStore interface {
+	ListUsers(ctx context.Context) ([]store.User, error)
+	CreateUser(ctx context.Context, user store.User) (*store.User, error)
 }
 
 func main() {
@@ -161,7 +168,17 @@ func newServer(ctx context.Context, cfg config.Config, logger *slog.Logger) (*se
 	}
 	srv.scanner = scanSvc
 
-	handler, err := subsonic.NewHandler(subsonic.Dependencies{
+	var web http.Handler
+	if webDir := strings.TrimSpace(cfg.WebDir); webDir != "" {
+		wh, err := newWebHandler(webDir)
+		if err != nil {
+			return nil, errors.Join(fmt.Errorf("init web handler: %w", err), srv.closeResources())
+		}
+		srv.web = wh
+		web = wh
+	}
+
+	subsonicHandler, err := subsonic.NewHandler(subsonic.Dependencies{
 		Auth:     authenticator,
 		Scanner:  scanSvc,
 		Store:    st,
@@ -175,7 +192,7 @@ func newServer(ctx context.Context, cfg config.Config, logger *slog.Logger) (*se
 
 	srv.httpSrv = &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           handler,
+		Handler:           newAppHandler(subsonicHandler, web),
 		ReadHeaderTimeout: defaultReadHeaderTimeout,
 		IdleTimeout:       defaultIdleTimeout,
 		// WriteTimeout is intentionally left at zero so long lossless audio
@@ -185,7 +202,72 @@ func newServer(ctx context.Context, cfg config.Config, logger *slog.Logger) (*se
 		ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelError),
 	}
 
+	if err := bootstrapDefaultAdmin(ctx, st, passwordCipher, cfg, logger); err != nil {
+		return nil, errors.Join(fmt.Errorf("bootstrap admin user: %w", err), srv.closeResources())
+	}
+
 	return srv, nil
+}
+
+func bootstrapDefaultAdmin(
+	ctx context.Context,
+	st bootstrapUserStore,
+	cipher *auth.PasswordCipher,
+	cfg config.Config,
+	logger *slog.Logger,
+) error {
+	user := strings.TrimSpace(cfg.BootstrapAdminUser)
+	pass := cfg.BootstrapAdminPassword
+	if user == "" && pass == "" {
+		return nil
+	}
+	if (user == "") != (pass == "") {
+		return errors.New("invalid bootstrap admin configuration: BOOTSTRAP_ADMIN_USER and BOOTSTRAP_ADMIN_PASSWORD must both be set or both be empty")
+	}
+	for _, r := range user {
+		if r < 0x20 || r == 0x7f || unicode.IsSpace(r) {
+			return errors.New("invalid BOOTSTRAP_ADMIN_USER: must not contain whitespace or control characters")
+		}
+	}
+	if len(pass) > maxPasswordBytes {
+		return fmt.Errorf("invalid BOOTSTRAP_ADMIN_PASSWORD: exceeds maximum length (%d bytes)", maxPasswordBytes)
+	}
+	if st == nil {
+		return errors.New("user store must not be nil")
+	}
+	if cipher == nil {
+		return errors.New("password cipher must not be nil")
+	}
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
+	}
+
+	users, err := st.ListUsers(ctx)
+	if err != nil {
+		return fmt.Errorf("list users: %w", err)
+	}
+	if len(users) > 0 {
+		return nil
+	}
+
+	ciphertext, err := cipher.Encrypt(pass)
+	if err != nil {
+		return fmt.Errorf("encrypt bootstrap admin password: %w", err)
+	}
+
+	if _, err := st.CreateUser(ctx, store.User{
+		Username:           user,
+		PasswordCiphertext: ciphertext,
+		IsAdmin:            true,
+	}); err != nil {
+		if errors.Is(err, store.ErrAlreadyExists) {
+			return nil
+		}
+		return fmt.Errorf("create bootstrap admin user: %w", err)
+	}
+
+	logger.Info("bootstrapped default admin user", "username", user)
+	return nil
 }
 
 func (s *server) serve(ctx context.Context, ln net.Listener) error {
@@ -259,12 +341,17 @@ func (s *server) closeResources() error {
 	if s == nil {
 		return nil
 	}
-	// Close streamer before store so confined root handles are released
-	// before SQLite checkpoints WAL state and closes its pools.
-	var streamerErr, storeErr error
+	// Close streamer and web root handles before store so confined root handles
+	// are released before SQLite checkpoints WAL state and closes its pools.
+	var streamerErr, webErr, storeErr error
 	if s.streamer != nil {
 		if err := s.streamer.Close(); err != nil {
 			streamerErr = fmt.Errorf("close streamer: %w", err)
+		}
+	}
+	if s.web != nil {
+		if err := s.web.Close(); err != nil {
+			webErr = fmt.Errorf("close web handler: %w", err)
 		}
 	}
 	if s.store != nil {
@@ -272,7 +359,7 @@ func (s *server) closeResources() error {
 			storeErr = fmt.Errorf("close store: %w", err)
 		}
 	}
-	return errors.Join(streamerErr, storeErr)
+	return errors.Join(streamerErr, webErr, storeErr)
 }
 
 func unexpectedServeError(err error) error {

@@ -9,3 +9,6 @@
 scripts/*
 !scripts/entrypoint.sh
 e2e
+web/node_modules
+web/dist
+web/coverage
