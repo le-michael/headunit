@@ -678,7 +678,8 @@ func printServeUsage(w io.Writer) {
 	fmt.Fprintln(w, `Usage: headunit serve
 
 Start the OpenSubsonic HTTP server. Configuration is read from environment
-variables (PORT, MUSIC_DIR, DATA_DIR, SCAN_INTERVAL, AUTH_SECRET_KEY).`)
+variables (PORT, MUSIC_DIR, DATA_DIR, WEB_DIR, SCAN_INTERVAL, AUTH_SECRET_KEY,
+BOOTSTRAP_ADMIN_USER, BOOTSTRAP_ADMIN_PASSWORD).`)
 }
 
 func printUserUsage(w io.Writer) {

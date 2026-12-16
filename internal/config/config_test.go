@@ -17,8 +17,11 @@ func clearConfigEnv(t *testing.T) {
 		"PORT",
 		"MUSIC_DIR",
 		"DATA_DIR",
+		"WEB_DIR",
 		"SCAN_INTERVAL",
 		"AUTH_SECRET_KEY",
+		"BOOTSTRAP_ADMIN_USER",
+		"BOOTSTRAP_ADMIN_PASSWORD",
 		"UPLOADS_ENABLED",
 		"UPLOAD_MAX_FILE_BYTES",
 	} {
@@ -50,13 +53,16 @@ func TestLoad_Valid(t *testing.T) {
 		{
 			name: "empty and whitespace fall back to defaults",
 			env: map[string]string{
-				"PORT":                  "   ",
-				"MUSIC_DIR":             "",
-				"DATA_DIR":              "\t\n ",
-				"SCAN_INTERVAL":         "  ",
-				"AUTH_SECRET_KEY":       " \t\n ",
-				"UPLOADS_ENABLED":       " \t ",
-				"UPLOAD_MAX_FILE_BYTES": " \n ",
+				"PORT":                     "   ",
+				"MUSIC_DIR":                "",
+				"DATA_DIR":                 "\t\n ",
+				"WEB_DIR":                  " \t\n ",
+				"SCAN_INTERVAL":            "  ",
+				"AUTH_SECRET_KEY":          " \t\n ",
+				"BOOTSTRAP_ADMIN_USER":     " \t\n ",
+				"BOOTSTRAP_ADMIN_PASSWORD": "",
+				"UPLOADS_ENABLED":          " \t ",
+				"UPLOAD_MAX_FILE_BYTES":    " \n ",
 			},
 			want: config.Config{
 				Port:               "4533",
@@ -287,6 +293,62 @@ func TestLoad_Valid(t *testing.T) {
 				UploadMaxFileBytes: 9223372036854775807,
 			},
 		},
+		{
+			name: "web dir cleaned and bootstrap admin trimmed user with verbatim password",
+			env: map[string]string{
+				"WEB_DIR":                  " /usr/share/headunit/web/// ",
+				"BOOTSTRAP_ADMIN_USER":     " admin ",
+				"BOOTSTRAP_ADMIN_PASSWORD": " pass with spaces ",
+			},
+			want: config.Config{
+				Port:                   "4533",
+				MusicDir:               "/music",
+				DataDir:                "/data",
+				UploadsDir:             "/data/uploads",
+				WebDir:                 "/usr/share/headunit/web",
+				ScanInterval:           5 * time.Minute,
+				BootstrapAdminUser:     "admin",
+				BootstrapAdminPassword: " pass with spaces ",
+				UploadsEnabled:         true,
+				UploadMaxFileBytes:     defaultUploadMaxFileBytes,
+			},
+		},
+		{
+			name: "bootstrap admin spaces-only password preserved verbatim",
+			env: map[string]string{
+				"BOOTSTRAP_ADMIN_USER":     "admin",
+				"BOOTSTRAP_ADMIN_PASSWORD": "   ",
+			},
+			want: config.Config{
+				Port:                   "4533",
+				MusicDir:               "/music",
+				DataDir:                "/data",
+				UploadsDir:             "/data/uploads",
+				ScanInterval:           5 * time.Minute,
+				BootstrapAdminUser:     "admin",
+				BootstrapAdminPassword: "   ",
+				UploadsEnabled:         true,
+				UploadMaxFileBytes:     defaultUploadMaxFileBytes,
+			},
+		},
+		{
+			name: "bootstrap admin password exact 64 KiB boundary",
+			env: map[string]string{
+				"BOOTSTRAP_ADMIN_USER":     "admin",
+				"BOOTSTRAP_ADMIN_PASSWORD": strings.Repeat("p", 64*1024),
+			},
+			want: config.Config{
+				Port:                   "4533",
+				MusicDir:               "/music",
+				DataDir:                "/data",
+				UploadsDir:             "/data/uploads",
+				ScanInterval:           5 * time.Minute,
+				BootstrapAdminUser:     "admin",
+				BootstrapAdminPassword: strings.Repeat("p", 64*1024),
+				UploadsEnabled:         true,
+				UploadMaxFileBytes:     defaultUploadMaxFileBytes,
+			},
+		},
 	}
 
 	for _, tc := range tests {
@@ -312,6 +374,7 @@ func TestLoad_Invalid(t *testing.T) {
 		name           string
 		envKey         string
 		envVal         string
+		extraEnv       map[string]string
 		wantContain    string
 		wantNotContain []string
 	}{
@@ -374,11 +437,82 @@ func TestLoad_Invalid(t *testing.T) {
 		{name: "upload max file bytes plus prefix", envKey: "UPLOAD_MAX_FILE_BYTES", envVal: "+100", wantContain: "UPLOAD_MAX_FILE_BYTES"},
 		{name: "upload max file bytes non-numeric", envKey: "UPLOAD_MAX_FILE_BYTES", envVal: "abc", wantContain: "UPLOAD_MAX_FILE_BYTES"},
 		{name: "upload max file bytes overflow int64", envKey: "UPLOAD_MAX_FILE_BYTES", envVal: "9223372036854775808", wantContain: "UPLOAD_MAX_FILE_BYTES"},
+		{
+			name:        "bootstrap admin user without password",
+			envKey:      "BOOTSTRAP_ADMIN_USER",
+			envVal:      "admin",
+			wantContain: "BOOTSTRAP_ADMIN_USER",
+		},
+		{
+			name:           "bootstrap admin password without user",
+			envKey:         "BOOTSTRAP_ADMIN_PASSWORD",
+			envVal:         "super-secret-bootstrap-pass",
+			wantContain:    "BOOTSTRAP_ADMIN_PASSWORD",
+			wantNotContain: []string{"super-secret-bootstrap-pass"},
+		},
+		{
+			name:           "bootstrap admin spaces-only password without user",
+			envKey:         "BOOTSTRAP_ADMIN_PASSWORD",
+			envVal:         "   ",
+			wantContain:    "BOOTSTRAP_ADMIN_USER",
+			wantNotContain: []string{"   "},
+		},
+		{
+			name:           "bootstrap admin user with internal space",
+			envKey:         "BOOTSTRAP_ADMIN_USER",
+			envVal:         "ad min",
+			extraEnv:       map[string]string{"BOOTSTRAP_ADMIN_PASSWORD": "secret-pw"},
+			wantContain:    "BOOTSTRAP_ADMIN_USER",
+			wantNotContain: []string{"secret-pw"},
+		},
+		{
+			name:           "bootstrap admin user with tab",
+			envKey:         "BOOTSTRAP_ADMIN_USER",
+			envVal:         "ad\tmin",
+			extraEnv:       map[string]string{"BOOTSTRAP_ADMIN_PASSWORD": "secret-pw"},
+			wantContain:    "BOOTSTRAP_ADMIN_USER",
+			wantNotContain: []string{"secret-pw"},
+		},
+		{
+			name:           "bootstrap admin user with control char",
+			envKey:         "BOOTSTRAP_ADMIN_USER",
+			envVal:         "ad\x01min",
+			extraEnv:       map[string]string{"BOOTSTRAP_ADMIN_PASSWORD": "secret-pw"},
+			wantContain:    "BOOTSTRAP_ADMIN_USER",
+			wantNotContain: []string{"secret-pw"},
+		},
+		{
+			name:           "bootstrap admin user with del control char",
+			envKey:         "BOOTSTRAP_ADMIN_USER",
+			envVal:         "ad\x7fmin",
+			extraEnv:       map[string]string{"BOOTSTRAP_ADMIN_PASSWORD": "secret-pw"},
+			wantContain:    "BOOTSTRAP_ADMIN_USER",
+			wantNotContain: []string{"secret-pw"},
+		},
+		{
+			name:           "bootstrap admin user with unicode space",
+			envKey:         "BOOTSTRAP_ADMIN_USER",
+			envVal:         "ad\u00a0min",
+			extraEnv:       map[string]string{"BOOTSTRAP_ADMIN_PASSWORD": "secret-pw"},
+			wantContain:    "BOOTSTRAP_ADMIN_USER",
+			wantNotContain: []string{"secret-pw"},
+		},
+		{
+			name:           "bootstrap admin password exceeds 64 KiB",
+			envKey:         "BOOTSTRAP_ADMIN_PASSWORD",
+			envVal:         strings.Repeat("x", 64*1024+1),
+			extraEnv:       map[string]string{"BOOTSTRAP_ADMIN_USER": "admin"},
+			wantContain:    "BOOTSTRAP_ADMIN_PASSWORD",
+			wantNotContain: []string{strings.Repeat("x", 16)},
+		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			clearConfigEnv(t)
+			for k, v := range tc.extraEnv {
+				t.Setenv(k, v)
+			}
 			t.Setenv(tc.envKey, tc.envVal)
 
 			got, err := config.Load()
