@@ -18,7 +18,9 @@
 
 .din-stage {
   width: 100%;
-  min-height: 100vh;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -27,7 +29,9 @@
 .din-chassis {
   width: 100%;
   max-width: none;
-  min-height: 100vh;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
@@ -57,6 +61,7 @@
 /* PictoChat Chrome Horizontal-Grooved Titlebar */
 
 .din-header {
+  flex-shrink: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -134,6 +139,7 @@
 /* Mode Selector Bar & Liquid Chrome Beveled Keys */
 
 .din-mode-bar {
+  flex-shrink: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -607,11 +613,12 @@
 
 /* Clinical White / Ice-Blue LCD Viewport, Deck Transport Bay & Inspector Window */
 
-.lcd-viewport {
-  flex: 1 1 auto;
+main.lcd-viewport {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  min-height: 210px;
   padding: 0.75rem;
   border-radius: 0;
   background-color: var(--lcd-surface);
@@ -649,7 +656,9 @@
 }
 
 .lcd-tabpanel {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
@@ -670,6 +679,7 @@
 }
 
 .din-deck-bay {
+  flex-shrink: 0;
   padding: 0.55rem 0.75rem;
   border-radius: 0;
   background: linear-gradient(180deg, #f4f8fc 0%, #e7eff8 45%, #cbd9ea 100%);
@@ -690,6 +700,9 @@
 }
 
 .din-inspector-drawer {
+  flex: 0 1 38%;
+  min-height: 0;
+  max-height: 42%;
   padding: 0.65rem 0.75rem;
   border-radius: 0;
   background: var(--lcd-surface);
@@ -701,7 +714,6 @@
   box-shadow:
     inset 1px 1px 0 rgba(69, 93, 128, 0.22),
     inset -1px -1px 0 rgba(255, 255, 255, 0.9);
-  max-height: 420px;
   overflow: auto;
   scrollbar-color: #8fa5c4 #eef5fc;
   scrollbar-width: thin;
@@ -860,8 +872,73 @@
   min-height: 0;
 }
 
-.lib-panel--fill {
-  flex: 1 1 auto;
+.lib-panel--fill,
+section[aria-label='Album tracklist'],
+section[aria-label='Playback queue'],
+section[aria-label='Playback queue'] > .lib-panel {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.lib-list-viewport {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.lib-toolbar,
+.lib-pager,
+.lib-alpha-bar,
+section[aria-label='Search library'] > *,
+section[aria-label='Artists browser'] > * {
+  flex-shrink: 0;
+}
+
+section[aria-label='Search library'],
+section[aria-label='Artists browser'] {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+section[aria-label='Search library'] .lib-panel,
+section[aria-label='Artists browser'] .lib-panel {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
+section[aria-label='Search library'] .lib-list,
+section[aria-label='Artists browser'] .lib-list {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
+.lib-list-viewport > .lib-list--autofit {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.lib-list-viewport > .lib-list--autofit > .lib-row {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.lib-list-viewport > .lib-list:not(.lib-list--autofit),
+section[aria-label='Album tracklist'] > .lib-list,
+ol.queue-list {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.lib-list-viewport > .lib-list:not(.lib-list--autofit) > .lib-row,
+section[aria-label='Album tracklist'] > .lib-list > .lib-row,
+ol.queue-list > .lib-row {
+  flex-shrink: 0;
 }
 
 .lib-toolbar {
@@ -1054,6 +1131,53 @@
   gap: 0.12rem;
   min-width: 0;
   flex: 1 1 200px;
+}
+
+.lib-row-main--album {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+.lib-row-main--album .lib-row-title {
+  flex: 1 1 55%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  word-break: normal;
+}
+
+.lib-row-main--album .lib-row-meta {
+  flex: 0 1 45%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  word-break: normal;
+  text-align: right;
+}
+
+.lib-list-viewport > .lib-list--autofit > .lib-row > .lib-row-btn {
+  height: 100%;
+  padding: 0.2rem 0.5rem;
+}
+
+.lib-list-viewport > .lib-list--autofit > .lib-row--empty {
+  padding: 0.2rem 0.5rem;
+}
+
+.lib-list-viewport > .lib-list:not(.lib-list--autofit) > .lib-row {
+  min-height: 36px;
+}
+
+.lib-list-viewport > .lib-list:not(.lib-list--autofit) > .lib-row > .lib-row-btn {
+  min-height: 35px;
+  padding: 0.25rem 0.5rem;
 }
 
 .lib-row-title {
@@ -1607,6 +1731,7 @@
    ========================================================================== */
 
 .din-visualizer-bay {
+  flex-shrink: 0;
   padding: 0.42rem 0.6rem;
   border-radius: 0;
   background: linear-gradient(180deg, #f4f8fc 0%, #e7eff8 45%, #cbd9ea 100%);

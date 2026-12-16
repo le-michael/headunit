@@ -76,10 +76,19 @@
 }
 
 html,
-body {
+body,
+#app,
+.din-shell-root {
   margin: 0;
   padding: 0;
-  min-height: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
+html,
+body {
   background-color: var(--chassis-bg);
   background-image:
     radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.72), transparent 60%),

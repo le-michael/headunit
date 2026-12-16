@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createConnectionStore } from '../../state/connection';
 import { createPlayerStore } from '../../state/player';
 import {
@@ -13,6 +13,8 @@ import {
   makeJsonResponse,
   makeSubsonicErrorEnvelope,
   makeSubsonicOkEnvelope,
+  stubResizeObserver,
+  type FakeResizeObserverController,
 } from '../../test/fixtures';
 import LibraryBrowser, {
   type LibraryNavigationTarget,
@@ -41,6 +43,13 @@ function requestPaths(fake: ReturnType<typeof createFakeFetch>): string[] {
 }
 
 describe('LibraryBrowser', () => {
+  let activeResizeCtrl: FakeResizeObserverController | null = null;
+
+  afterEach(() => {
+    activeResizeCtrl?.restore();
+    activeResizeCtrl = null;
+    vi.useRealTimers();
+  });
   it('renders disconnected standby text with zero HTTP requests and no sub-tab or breadcrumb headers', async () => {
     const fake = createFakeFetch();
     const connection = createConnectionStore({
@@ -109,8 +118,13 @@ describe('LibraryBrowser', () => {
       expect(requestPaths(fake)).toEqual(['/rest/getAlbumList2']);
       const reqUrl = new URL(fake.requests[0].url);
       expect(reqUrl.searchParams.get('type')).toBe('alphabeticalByName');
-      expect(reqUrl.searchParams.get('size')).toBe('20');
+      expect(reqUrl.searchParams.get('size')).toBe('8');
       expect(reqUrl.searchParams.get('offset')).toBe('0');
+
+      expect((wrapper.get('#album-list-size').element as HTMLSelectElement).value).toBe(
+        'auto',
+      );
+      expect(wrapper.get('ul.lib-list').classes()).toContain('lib-list--autofit');
 
       expect(wrapper.find('nav[aria-label="Library breadcrumb"]').exists()).toBe(
         false,
@@ -126,14 +140,15 @@ describe('LibraryBrowser', () => {
       const rowButtons = wrapper.findAll('button.lib-row-btn');
       expect(rowButtons).toHaveLength(2);
       expect(rowButtons[0].attributes('type')).toBe('button');
+      expect(rowButtons[0].find('.lib-row-main--album').exists()).toBe(true);
       expect(rowButtons[0].text()).toContain('Geogaddi');
       expect(rowButtons[0].text()).toContain('Boards of Canada');
       expect(rowButtons[1].text()).toContain('Dots and Loops');
 
       const emptyRows = wrapper.findAll('.lib-row--empty');
-      expect(emptyRows).toHaveLength(18);
+      expect(emptyRows).toHaveLength(6);
       expect(emptyRows[0].attributes('aria-hidden')).toBe('true');
-      expect(wrapper.findAll('ul.lib-list > li')).toHaveLength(20);
+      expect(wrapper.findAll('ul.lib-list > li')).toHaveLength(8);
 
       const albumsSection = wrapper.get('section[aria-label="Albums browser"]');
       expect(albumsSection.classes()).toContain('lib-panel--fill');
@@ -924,6 +939,143 @@ describe('LibraryBrowser', () => {
     } finally {
       songSetup.player.dispose();
       songWrapper.unmount();
+    }
+  });
+
+  it('auto-fits album page size on debounced ResizeObserver changes, respects explicit size override, recalculates on return to auto, and disconnects on unmount', async () => {
+    vi.useFakeTimers();
+    activeResizeCtrl = stubResizeObserver();
+
+    const makePageAlbums = (count: number, startId = 1) =>
+      Array.from({ length: count }, (_, idx) =>
+        makeAlbum({
+          id: `al_${startId + idx}`,
+          name: `Auto Album ${startId + idx}`,
+          artist: 'Auto Artist',
+        }),
+      );
+
+    const fake = createFakeFetch([
+      // 1. Initial auto load (happy-dom clientHeight === 0 => size=8, offset=0)
+      makeJsonResponse(
+        makeSubsonicOkEnvelope({
+          albumList2: { album: makePageAlbums(8, 1) },
+        }),
+      ),
+      // 2. Page 2 (size=8, offset=8)
+      makeJsonResponse(
+        makeSubsonicOkEnvelope({
+          albumList2: { album: makePageAlbums(4, 9) },
+        }),
+      ),
+      // 3. Debounced ResizeObserver height=432 => 432/36 = 12 rows, reset offset=0
+      makeJsonResponse(
+        makeSubsonicOkEnvelope({
+          albumList2: { album: makePageAlbums(10, 1) },
+        }),
+      ),
+      // 4. Explicit size=50 override
+      makeJsonResponse(
+        makeSubsonicOkEnvelope({
+          albumList2: { album: makePageAlbums(15, 1) },
+        }),
+      ),
+      // 5. Switch back to auto => synchronously measures clientHeight=432 => size=12, offset=0
+      makeJsonResponse(
+        makeSubsonicOkEnvelope({
+          albumList2: { album: makePageAlbums(10, 1) },
+        }),
+      ),
+    ]);
+
+    const { connection, player } = createConnectedSetup(fake);
+    const wrapper = mount(LibraryBrowser, {
+      props: { connection, player },
+    });
+    await flushPromises();
+
+    try {
+      expect(fake.requests).toHaveLength(1);
+      expect(new URL(fake.requests[0].url).searchParams.get('size')).toBe('8');
+      expect(new URL(fake.requests[0].url).searchParams.get('offset')).toBe('0');
+
+      const viewportEl = wrapper.get('.lib-list-viewport').element;
+      expect(activeResizeCtrl.observedElements).toContain(viewportEl);
+
+      // Navigate to page 2 (offset=8).
+      const nextBtn = wrapper
+        .findAll('button')
+        .find((btn) => btn.text() === 'Next')!;
+      await nextBtn.trigger('click');
+      await flushPromises();
+
+      expect(fake.requests).toHaveLength(2);
+      expect(new URL(fake.requests[1].url).searchParams.get('size')).toBe('8');
+      expect(new URL(fake.requests[1].url).searchParams.get('offset')).toBe('8');
+
+      // Update element clientHeight & fire ResizeObserver for 432px (12 rows).
+      Object.defineProperty(viewportEl, 'clientHeight', {
+        value: 432,
+        configurable: true,
+      });
+      activeResizeCtrl.trigger(viewportEl, { width: 800, height: 432 });
+      vi.advanceTimersByTime(119);
+      await flushPromises();
+      expect(fake.requests).toHaveLength(2);
+
+      vi.advanceTimersByTime(1);
+      await flushPromises();
+
+      expect(fake.requests).toHaveLength(3);
+      const resizedUrl = new URL(fake.requests[2].url);
+      expect(resizedUrl.searchParams.get('size')).toBe('12');
+      expect(resizedUrl.searchParams.get('offset')).toBe('0');
+      expect(wrapper.get('ul.lib-list').classes()).toContain('lib-list--autofit');
+      expect(wrapper.findAll('.lib-row--interactive')).toHaveLength(10);
+      expect(wrapper.findAll('.lib-row--empty')).toHaveLength(2);
+
+      // Same computed size and non-positive heights must be ignored.
+      activeResizeCtrl.trigger(viewportEl, { width: 800, height: 432 });
+      activeResizeCtrl.trigger(viewportEl, { width: 800, height: 0 });
+      vi.advanceTimersByTime(150);
+      await flushPromises();
+      expect(fake.requests).toHaveLength(3);
+
+      // Switch to explicit size=50; .lib-list--autofit removed & resizes ignored.
+      const sizeSelect = wrapper.get('#album-list-size');
+      await sizeSelect.setValue('50');
+      await flushPromises();
+
+      expect(fake.requests).toHaveLength(4);
+      expect(new URL(fake.requests[3].url).searchParams.get('size')).toBe('50');
+      expect(new URL(fake.requests[3].url).searchParams.get('offset')).toBe('0');
+      expect(wrapper.get('ul.lib-list').classes()).not.toContain(
+        'lib-list--autofit',
+      );
+
+      activeResizeCtrl.trigger(viewportEl, { width: 800, height: 216 });
+      vi.advanceTimersByTime(150);
+      await flushPromises();
+      expect(fake.requests).toHaveLength(4);
+
+      // Switch back to auto; synchronously recalculates from clientHeight=432 => 12.
+      await sizeSelect.setValue('auto');
+      await flushPromises();
+
+      expect(fake.requests).toHaveLength(5);
+      const backToAutoUrl = new URL(fake.requests[4].url);
+      expect(backToAutoUrl.searchParams.get('size')).toBe('12');
+      expect(backToAutoUrl.searchParams.get('offset')).toBe('0');
+      expect(wrapper.get('ul.lib-list').classes()).toContain('lib-list--autofit');
+
+      wrapper.unmount();
+      expect(activeResizeCtrl.disconnectCalls).toBe(1);
+    } finally {
+      player.dispose();
+      wrapper.unmount();
+      activeResizeCtrl.restore();
+      activeResizeCtrl = null;
+      vi.useRealTimers();
     }
   });
 });

@@ -177,6 +177,7 @@ function handleInspectSong(songId: string): void {
 
 <template>
   <div
+    class="din-shell-root"
     :inert="
       connectionModalOpen ||
       (inspectedSongId !== null && connection.isConnected.value)

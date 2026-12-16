@@ -448,3 +448,121 @@ export function createMemoryStorage(initial?: Record<string, string>): Storage {
     },
   };
 }
+
+export interface FakeResizeObserverSize {
+  width: number;
+  height: number;
+}
+
+export interface FakeResizeObserverController {
+  readonly observedElements: Element[];
+  readonly disconnectCalls: number;
+  trigger(target: Element, size: FakeResizeObserverSize): void;
+  triggerAll(size: FakeResizeObserverSize): void;
+  restore(): void;
+}
+
+export function stubResizeObserver(): FakeResizeObserverController {
+  const originalResizeObserver = globalThis.ResizeObserver;
+  const observedElements: Element[] = [];
+  let disconnectCount = 0;
+  const instances = new Set<{
+    callback: ResizeObserverCallback;
+    targets: Set<Element>;
+  }>();
+
+  class FakeResizeObserver implements ResizeObserver {
+    private readonly record: {
+      callback: ResizeObserverCallback;
+      targets: Set<Element>;
+    };
+
+    constructor(callback: ResizeObserverCallback) {
+      this.record = {
+        callback,
+        targets: new Set<Element>(),
+      };
+      instances.add(this.record);
+    }
+
+    observe(target: Element): void {
+      this.record.targets.add(target);
+      if (!observedElements.includes(target)) {
+        observedElements.push(target);
+      }
+    }
+
+    unobserve(target: Element): void {
+      this.record.targets.delete(target);
+    }
+
+    disconnect(): void {
+      disconnectCount += 1;
+      this.record.targets.clear();
+    }
+  }
+
+  globalThis.ResizeObserver = FakeResizeObserver;
+
+  function makeEntry(
+    target: Element,
+    size: FakeResizeObserverSize,
+  ): ResizeObserverEntry {
+    const rect = {
+      x: 0,
+      y: 0,
+      width: size.width,
+      height: size.height,
+      top: 0,
+      right: size.width,
+      bottom: size.height,
+      left: 0,
+      toJSON: () => ({}),
+    } as DOMRectReadOnly;
+
+    return {
+      target,
+      contentRect: rect,
+      borderBoxSize: [{ inlineSize: size.width, blockSize: size.height }],
+      contentBoxSize: [{ inlineSize: size.width, blockSize: size.height }],
+      devicePixelContentBoxSize: [
+        { inlineSize: size.width, blockSize: size.height },
+      ],
+    };
+  }
+
+  return {
+    get observedElements(): Element[] {
+      return [...observedElements];
+    },
+    get disconnectCalls(): number {
+      return disconnectCount;
+    },
+    trigger(target: Element, size: FakeResizeObserverSize): void {
+      for (const instance of instances) {
+        if (instance.targets.has(target)) {
+          instance.callback(
+            [makeEntry(target, size)],
+            instance as unknown as ResizeObserver,
+          );
+        }
+      }
+    },
+    triggerAll(size: FakeResizeObserverSize): void {
+      for (const instance of instances) {
+        if (instance.targets.size === 0) {
+          continue;
+        }
+        const entries = Array.from(instance.targets, (target) =>
+          makeEntry(target, size),
+        );
+        instance.callback(entries, instance as unknown as ResizeObserver);
+      }
+    },
+    restore(): void {
+      globalThis.ResizeObserver = originalResizeObserver;
+      instances.clear();
+      observedElements.length = 0;
+    },
+  };
+}
