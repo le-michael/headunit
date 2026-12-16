@@ -105,8 +105,22 @@ describe('AudioDeck', () => {
       expect(wrapper.text()).toContain('Kavinsky — Night Drive');
       expect(wrapper.text()).toContain('mp3');
       expect(wrapper.text()).toContain('320 kbps');
-      expect(wrapper.text()).toContain('0:00 / 3:00');
+      expect(wrapper.get('.deck-scrubber-time--elapsed').text()).toBe('0:00');
+      expect(wrapper.get('.deck-scrubber-time--duration').text()).toBe('3:00');
+      expect(
+        wrapper.get('.deck-scrubber-time--duration').attributes('title'),
+      ).toBe('Remaining -3:00');
       expect(wrapper.text()).toContain('1/2');
+
+      const scrubProgress = wrapper.get(
+        '.deck-scrubber progress.deck-scrubber-fill',
+      ).element as HTMLProgressElement;
+      const volumeProgress = wrapper.get('progress.deck-volume-fill')
+        .element as HTMLProgressElement;
+      expect(scrubProgress.value).toBe(0);
+      expect(scrubProgress.max).toBe(180);
+      expect(volumeProgress.value).toBeCloseTo(0.85);
+      expect(volumeProgress.max).toBe(1);
 
       // NaN / 0 audio.duration must never overwrite Child.duration metadata
       Object.defineProperty(audio, 'duration', {
@@ -123,25 +137,41 @@ describe('AudioDeck', () => {
       });
       await wrapper.get('audio').trigger('loadedmetadata');
       expect(player.duration.value).toBe(245);
-      expect(wrapper.text()).toContain('0:00 / 4:05');
+      expect(wrapper.get('.deck-scrubber-time--elapsed').text()).toBe('0:00');
+      expect(wrapper.get('.deck-scrubber-time--duration').text()).toBe('4:05');
+      expect(
+        wrapper.get('.deck-scrubber-time--duration').attributes('title'),
+      ).toBe('Remaining -4:05');
+      expect(scrubProgress.value).toBe(0);
+      expect(scrubProgress.max).toBe(245);
 
-      // Seek updates player.currentTime and audio.currentTime
+      // Seek updates player.currentTime, audio.currentTime, and scrubber readout/progress
       const seekInput = wrapper.get('input[aria-label="Seek position"]');
       await seekInput.setValue('45');
       expect(player.currentTime.value).toBe(45);
       expect(audio.currentTime).toBe(45);
+      expect(wrapper.get('.deck-scrubber-time--elapsed').text()).toBe('0:45');
+      expect(wrapper.get('.deck-scrubber-time--duration').text()).toBe('4:05');
+      expect(
+        wrapper.get('.deck-scrubber-time--duration').attributes('title'),
+      ).toBe('Remaining -3:20');
+      expect(scrubProgress.value).toBe(45);
+      expect(scrubProgress.max).toBe(245);
 
-      // Volume & Mute update audio properties
+      // Volume & Mute update audio properties and volume progress fill
       const volumeInput = wrapper.get('input[aria-label="Volume"]');
       await volumeInput.setValue('0.4');
       await flushPromises();
       expect(player.volume.value).toBeCloseTo(0.4);
       expect(audio.volume).toBeCloseTo(0.4);
+      expect(volumeProgress.value).toBeCloseTo(0.4);
+      expect(wrapper.get('.deck-volume-pct').text()).toBe('40%');
 
       await getButtonByText(wrapper.findAll('button'), 'Mute').trigger('click');
       await flushPromises();
       expect(player.muted.value).toBe(true);
       expect(audio.muted).toBe(true);
+      expect(volumeProgress.value).toBe(0);
       expect(wrapper.text()).toContain('Unmute');
 
       // Stop pauses, resets currentTime = 0, keeps queue and src intact
@@ -624,6 +654,32 @@ describe('AudioDeck', () => {
       if (!isUnmounted) {
         wrapper.unmount();
       }
+      player.dispose();
+    }
+  });
+
+  it('binds safe progress max="1" and disables seek input when idle with no loaded track', () => {
+    const { connection, player } = createConnectedContext();
+    const wrapper = mount(AudioDeck, {
+      props: { connection, player },
+    });
+
+    try {
+      const scrubProgress = wrapper.get(
+        '.deck-scrubber progress.deck-scrubber-fill',
+      ).element as HTMLProgressElement;
+      const seekInput = wrapper.get('input[aria-label="Seek position"]')
+        .element as HTMLInputElement;
+
+      expect(wrapper.get('.deck-scrubber-time--elapsed').text()).toBe('0:00');
+      expect(wrapper.get('.deck-scrubber-time--duration').text()).toBe('0:00');
+      expect(scrubProgress.getAttribute('max')).toBe('1');
+      expect(scrubProgress.getAttribute('value')).toBe('0');
+      expect(scrubProgress.max).toBe(1);
+      expect(scrubProgress.value).toBe(0);
+      expect(seekInput.disabled).toBe(true);
+    } finally {
+      wrapper.unmount();
       player.dispose();
     }
   });

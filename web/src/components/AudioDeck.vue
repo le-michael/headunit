@@ -439,49 +439,42 @@ onUnmounted(() => {
       @error="void onAudioError()"
     />
 
-    <div class="deck-vfd">
-      <div class="deck-vfd-top">
+    <div class="deck-top-row">
+      <div class="deck-track-info">
         <div class="deck-marquee" :title="marqueeText">
           {{ marqueeText }}
         </div>
-        <div class="deck-vfd-time" aria-label="Track playback time">
-          {{ formatDuration(clampedTime) }} / {{ formatDuration(seekMax) }}
-          (-{{ formatDuration(remainingTime) }})
+        <div class="vfd-value deck-badges">
+          <span
+            v-if="hasTrack"
+            class="din-badge"
+            :class="player.isPlaying.value ? 'din-badge--green' : 'din-badge--amber'"
+          >
+            {{ player.isPlaying.value ? 'PLAYING' : 'PAUSED' }}
+          </span>
+          <span v-else class="din-badge din-badge--muted">IDLE</span>
+
+          <span
+            v-if="currentTrack?.suffix"
+            class="din-badge din-badge--amber"
+          >
+            {{ currentTrack.suffix }}
+          </span>
+          <span
+            v-if="currentTrack?.bitRate"
+            class="din-badge din-badge--muted"
+          >
+            {{ currentTrack.bitRate }} kbps
+          </span>
+          <span
+            v-if="player.queue.value.length > 0"
+            class="din-badge din-badge--muted"
+          >
+            {{ player.currentIndex.value + 1 }}/{{ player.queue.value.length }}
+          </span>
         </div>
       </div>
 
-      <div class="vfd-value">
-        <span
-          v-if="hasTrack"
-          class="din-badge"
-          :class="player.isPlaying.value ? 'din-badge--green' : 'din-badge--amber'"
-        >
-          {{ player.isPlaying.value ? 'PLAYING' : 'PAUSED' }}
-        </span>
-        <span v-else class="din-badge din-badge--muted">IDLE</span>
-
-        <span
-          v-if="currentTrack?.suffix"
-          class="din-badge din-badge--amber"
-        >
-          {{ currentTrack.suffix }}
-        </span>
-        <span
-          v-if="currentTrack?.bitRate"
-          class="din-badge din-badge--muted"
-        >
-          {{ currentTrack.bitRate }} kbps
-        </span>
-        <span
-          v-if="player.queue.value.length > 0"
-          class="din-badge din-badge--muted"
-        >
-          {{ player.currentIndex.value + 1 }}/{{ player.queue.value.length }}
-        </span>
-      </div>
-    </div>
-
-    <div class="deck-controls">
       <div class="deck-transport" role="group" aria-label="Transport controls">
         <button
           type="button"
@@ -519,21 +512,6 @@ onUnmounted(() => {
         </button>
       </div>
 
-      <div class="deck-seek">
-        <span>SEEK</span>
-        <input
-          type="range"
-          class="din-range"
-          aria-label="Seek position"
-          :min="0"
-          :max="seekMax"
-          :step="1"
-          :value="clampedTime"
-          :disabled="!hasTrack || seekMax <= 0"
-          @input="onSeekInput"
-        />
-      </div>
-
       <div class="deck-volume">
         <button
           type="button"
@@ -544,18 +522,59 @@ onUnmounted(() => {
         >
           {{ player.muted.value ? 'Unmute' : 'Mute' }}
         </button>
+        <div class="deck-scrubber-track deck-scrubber-track--volume">
+          <progress
+            class="deck-scrubber-fill deck-volume-fill"
+            :value="player.muted.value ? 0 : player.volume.value"
+            :max="1"
+            aria-hidden="true"
+          />
+          <input
+            type="range"
+            class="deck-scrubber-input"
+            aria-label="Volume"
+            min="0"
+            max="1"
+            step="0.01"
+            :value="player.volume.value"
+            @input="onVolumeInput"
+          />
+        </div>
+        <span class="deck-volume-pct">
+          {{ Math.round(player.volume.value * 100) }}%
+        </span>
+      </div>
+    </div>
+
+    <div class="deck-scrubber" aria-label="Track playback time">
+      <span class="deck-scrubber-time deck-scrubber-time--elapsed">
+        {{ formatDuration(clampedTime) }}
+      </span>
+      <div class="deck-scrubber-track">
+        <progress
+          class="deck-scrubber-fill"
+          :value="clampedTime"
+          :max="seekMax > 0 ? seekMax : 1"
+          aria-hidden="true"
+        />
         <input
           type="range"
-          class="din-range"
-          aria-label="Volume"
-          min="0"
-          max="1"
-          step="0.01"
-          :value="player.volume.value"
-          @input="onVolumeInput"
+          class="deck-scrubber-input"
+          aria-label="Seek position"
+          :min="0"
+          :max="seekMax"
+          :step="1"
+          :value="clampedTime"
+          :disabled="!hasTrack || seekMax <= 0"
+          @input="onSeekInput"
         />
-        <span>{{ Math.round(player.volume.value * 100) }}%</span>
       </div>
+      <span
+        class="deck-scrubber-time deck-scrubber-time--duration"
+        :title="`Remaining -${formatDuration(remainingTime)}`"
+      >
+        {{ formatDuration(seekMax) }}
+      </span>
     </div>
 
     <div
