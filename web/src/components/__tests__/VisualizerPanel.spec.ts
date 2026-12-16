@@ -322,9 +322,127 @@ describe('VisualizerPanel', () => {
 
     expect(raf.pendingCount()).toBe(0);
     expect(raf.cancelledIds.length).toBeGreaterThanOrEqual(1);
-    expect((select.element as HTMLSelectElement).disabled).toBe(true);
+    expect(wrapper.find('select[aria-label="Visualizer mode"]').exists()).toBe(
+      false,
+    );
     expect(wrapper.find('canvas.vis-canvas').exists()).toBe(false);
     expect(wrapper.get('.vis-empty').text()).toBe('No visualizers available.');
+  });
+
+  it('hides selector and interaction affordances when <= 1 plugin is registered and activates them dynamically when a 2nd plugin joins', async () => {
+    const raf = useManualRaf();
+    const rendererFactory = createFakeThreeRendererFactory();
+    const { connection, player } = createTestStores({ authenticated: true });
+
+    const wrapper = trackWrapper(
+      mount(VisualizerPanel, {
+        props: {
+          connection,
+          player,
+          threeRendererFactory: rendererFactory.factory,
+        },
+      }),
+    );
+
+    // Default single built-in registry (Liquid Chrome) renders without mode picker or interactive cursor/tooltip.
+    expect(wrapper.find('select[aria-label="Visualizer mode"]').exists()).toBe(
+      false,
+    );
+    const defaultCanvas = wrapper.get('canvas.vis-canvas');
+    expect(defaultCanvas.attributes('aria-label')).toBe(
+      'Audio visualizer: Liquid Chrome (Idle)',
+    );
+    expect(defaultCanvas.attributes('title')).toBeUndefined();
+    expect(defaultCanvas.attributes('tabindex')).toBeUndefined();
+    expect(defaultCanvas.classes()).not.toContain('vis-canvas--interactive');
+    expect(raf.flushNextFrame(16)).toBe(true);
+    expect(rendererFactory.createdRenderers[0].renderCalls).toHaveLength(1);
+
+    wrapper.unmount();
+
+    // Explicit 1-plugin registry transitioning dynamically 1 -> 2 -> 1 -> 0.
+    const p1 = createFakeThreeVisualizerPlugin({
+      id: 'liquid-chrome',
+      name: 'Liquid Chrome',
+    });
+    const p2 = createFakeThreeVisualizerPlugin({
+      id: 'second-3d',
+      name: 'Second Three',
+    });
+    const registry = createVisualizerRegistry([p1.plugin]);
+
+    const dynamicWrapper = trackWrapper(
+      mount(VisualizerPanel, {
+        props: {
+          connection,
+          player,
+          registry,
+          threeRendererFactory: rendererFactory.factory,
+        },
+      }),
+    );
+
+    expect(
+      dynamicWrapper.find('select[aria-label="Visualizer mode"]').exists(),
+    ).toBe(false);
+    const singleCanvas = dynamicWrapper.get('canvas.vis-canvas');
+    expect(singleCanvas.attributes('title')).toBeUndefined();
+    expect(singleCanvas.attributes('tabindex')).toBeUndefined();
+    expect(singleCanvas.classes()).not.toContain('vis-canvas--interactive');
+
+    await singleCanvas.trigger('click');
+    await singleCanvas.trigger('keydown', { key: 'Enter' });
+    await singleCanvas.trigger('keydown', { key: ' ' });
+    expect(p1.createSceneCalls).toBe(1);
+    expect(p1.disposeCount).toBe(0);
+    expect(p1.resetCount).toBe(0);
+
+    // Registering a 2nd plugin reveals the selector, tooltip, tabindex, interactive class, and cycling.
+    registry.register(p2.plugin);
+    await nextTick();
+
+    const select = dynamicWrapper.get('select[aria-label="Visualizer mode"]');
+    expect(select.findAll('option').map((opt) => opt.attributes('value'))).toEqual([
+      'liquid-chrome',
+      'second-3d',
+    ]);
+    expect(singleCanvas.attributes('title')).toBe('Click to switch visualizer');
+    expect(singleCanvas.attributes('tabindex')).toBe('0');
+    expect(singleCanvas.classes()).toContain('vis-canvas--interactive');
+
+    await singleCanvas.trigger('click');
+    expect((select.element as HTMLSelectElement).value).toBe('second-3d');
+    expect(p2.createSceneCalls).toBe(1);
+
+    await singleCanvas.trigger('keydown', { key: 'Enter' });
+    expect((select.element as HTMLSelectElement).value).toBe('liquid-chrome');
+
+    await singleCanvas.trigger('keydown', { key: ' ' });
+    expect((select.element as HTMLSelectElement).value).toBe('second-3d');
+
+    // Unregistering back down to 1 plugin hides selector and interactive affordances again.
+    expect(registry.unregister('liquid-chrome')).toBe(true);
+    await nextTick();
+
+    expect(
+      dynamicWrapper.find('select[aria-label="Visualizer mode"]').exists(),
+    ).toBe(false);
+    expect(singleCanvas.attributes('title')).toBeUndefined();
+    expect(singleCanvas.attributes('tabindex')).toBeUndefined();
+    expect(singleCanvas.classes()).not.toContain('vis-canvas--interactive');
+    expect(raf.pendingCount()).toBe(1);
+
+    // Unregistering the final plugin renders empty state cleanly with stopped rAF.
+    expect(registry.unregister('second-3d')).toBe(true);
+    await nextTick();
+    expect(
+      dynamicWrapper.find('select[aria-label="Visualizer mode"]').exists(),
+    ).toBe(false);
+    expect(dynamicWrapper.find('canvas.vis-canvas').exists()).toBe(false);
+    expect(dynamicWrapper.get('.vis-empty').text()).toBe(
+      'No visualizers available.',
+    );
+    expect(raf.pendingCount()).toBe(0);
   });
 
   it('cancels rAF synchronously, emits collapsed-change, and removes stage on Hide, then restores stage and resumes rAF on Show', async () => {
@@ -1131,6 +1249,7 @@ describe('VisualizerPanel', () => {
     expect(p1.updatedFrames).toHaveLength(1);
     expect(p1.updatedFrames[0].frame.isPlaying).toBe(false);
     expect(p1.updatedFrames[0].frame.timestampMs).toBe(0);
+    expect(p1.updatedFrames[0].frame.reducedMotion).toBe(true);
     expect(p1.updatedFrames[0].deltaSec).toBe(0);
 
     const toggleBtn = wrapper.get(
@@ -1144,6 +1263,7 @@ describe('VisualizerPanel', () => {
     expect(raf.requestedCount()).toBe(0);
     expect(p1.updatedFrames).toHaveLength(2);
     expect(p1.updatedFrames[1].frame.timestampMs).toBe(0);
+    expect(p1.updatedFrames[1].frame.reducedMotion).toBe(true);
     expect(p1.updatedFrames[1].deltaSec).toBe(0);
 
     await wrapper.get('select[aria-label="Visualizer mode"]').setValue('t2');
@@ -1152,6 +1272,7 @@ describe('VisualizerPanel', () => {
     expect(p2.updatedFrames).toHaveLength(1);
     expect(p2.updatedFrames[0].frame.isPlaying).toBe(false);
     expect(p2.updatedFrames[0].frame.timestampMs).toBe(0);
+    expect(p2.updatedFrames[0].frame.reducedMotion).toBe(true);
     expect(p2.updatedFrames[0].deltaSec).toBe(0);
   });
 });

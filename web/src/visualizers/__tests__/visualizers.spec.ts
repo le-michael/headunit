@@ -16,20 +16,14 @@ import {
   sampleEnergyProfile,
   sampleWaveformOffset,
 } from '../audioBands';
-import { createChromeGridVisualizer } from '../chromeGrid';
-import { createCyberOrbVisualizer } from '../cyberOrb';
-import { createHoloTunnelVisualizer } from '../holoTunnel';
+import { createLiquidChromeVisualizer } from '../liquidChrome';
 import { BUILTIN_VISUALIZERS, createVisualizerRegistry } from '../registry';
 import {
   createDefaultThreeRenderer,
   createThreeVisualizerHost,
   renderTechnozenFallback2D,
 } from '../threeHost';
-import {
-  isThreeVisualizerPlugin,
-  type ThreeVisualizerPlugin,
-  type VisualizerFrame,
-} from '../types';
+import { isThreeVisualizerPlugin, type VisualizerFrame } from '../types';
 
 function makeFrame(overrides?: Partial<VisualizerFrame>): VisualizerFrame {
   return {
@@ -39,36 +33,14 @@ function makeFrame(overrides?: Partial<VisualizerFrame>): VisualizerFrame {
     timeDomainData: overrides?.timeDomainData ?? new Uint8Array(128).fill(128),
     isPlaying: overrides?.isPlaying ?? true,
     timestampMs: overrides?.timestampMs ?? 100,
+    ...(overrides?.reducedMotion !== undefined
+      ? { reducedMotion: overrides.reducedMotion }
+      : {}),
   };
 }
 
 function hasNaNArg(calls: readonly CanvasDrawCall[]): boolean {
   return calls.some((call) => call.args.some((arg) => Number.isNaN(arg)));
-}
-
-function assertAllSceneTransformsFinite(scene: THREE.Scene): void {
-  scene.traverse((obj) => {
-    expect(Number.isFinite(obj.position.x)).toBe(true);
-    expect(Number.isFinite(obj.position.y)).toBe(true);
-    expect(Number.isFinite(obj.position.z)).toBe(true);
-    expect(Number.isFinite(obj.rotation.x)).toBe(true);
-    expect(Number.isFinite(obj.rotation.y)).toBe(true);
-    expect(Number.isFinite(obj.rotation.z)).toBe(true);
-    expect(Number.isFinite(obj.scale.x)).toBe(true);
-    expect(Number.isFinite(obj.scale.y)).toBe(true);
-    expect(Number.isFinite(obj.scale.z)).toBe(true);
-
-    const meshOrLine = obj as THREE.Mesh | THREE.Line;
-    if (meshOrLine.geometry) {
-      const pos = meshOrLine.geometry.getAttribute('position');
-      if (pos) {
-        const arr = pos.array;
-        for (let i = 0; i < arr.length; i++) {
-          expect(Number.isFinite(arr[i])).toBe(true);
-        }
-      }
-    }
-  });
 }
 
 function collectSceneDisposables(scene: THREE.Scene): Array<{ dispose(): void }> {
@@ -159,42 +131,34 @@ describe('audioBands', () => {
 });
 
 describe('createVisualizerRegistry', () => {
-  it('lists the 3 built-in Technozen 3D plugins in order and wraps getNextId from last to first', () => {
+  it('registers only Liquid Chrome by default, creates fresh instances per registry, and wraps getNextId', () => {
     const registry = createVisualizerRegistry();
     const secondRegistry = createVisualizerRegistry();
 
     const plugins = registry.list();
-    expect(plugins.map((plugin) => plugin.id)).toEqual([
-      'chrome-grid',
-      'cyber-orb',
-      'holo-tunnel',
-    ]);
+    expect(plugins.map((plugin) => plugin.id)).toEqual(['liquid-chrome']);
+    expect(BUILTIN_VISUALIZERS).toHaveLength(1);
+    expect(Object.isFrozen(BUILTIN_VISUALIZERS)).toBe(true);
     expect(BUILTIN_VISUALIZERS.map((plugin) => plugin.id)).toEqual([
-      'chrome-grid',
-      'cyber-orb',
-      'holo-tunnel',
+      'liquid-chrome',
     ]);
     expect(plugins.every((plugin) => isThreeVisualizerPlugin(plugin))).toBe(true);
-    expect(registry.get('chrome-grid')?.name).toBe('Chrome Horizon');
-    expect(registry.get('cyber-orb')?.name).toBe('Cyber Core');
-    expect(registry.get('holo-tunnel')?.name).toBe('Holo Tunnel');
+    expect(registry.get('liquid-chrome')?.name).toBe('Liquid Chrome');
     expect(registry.get('unknown-id')).toBeUndefined();
 
     // Each default registry creates fresh built-in plugin objects.
-    expect(registry.get('chrome-grid')).not.toBe(
-      secondRegistry.get('chrome-grid'),
+    expect(registry.get('liquid-chrome')).not.toBe(
+      secondRegistry.get('liquid-chrome'),
     );
 
-    expect(registry.getNextId(null)).toBe('chrome-grid');
-    expect(registry.getNextId('unknown-id')).toBe('chrome-grid');
-    expect(registry.getNextId('chrome-grid')).toBe('cyber-orb');
-    expect(registry.getNextId('cyber-orb')).toBe('holo-tunnel');
-    expect(registry.getNextId('holo-tunnel')).toBe('chrome-grid');
+    expect(registry.getNextId(null)).toBe('liquid-chrome');
+    expect(registry.getNextId('unknown-id')).toBe('liquid-chrome');
+    expect(registry.getNextId('liquid-chrome')).toBe('liquid-chrome');
 
     const emptyRegistry = createVisualizerRegistry([]);
     expect(emptyRegistry.list()).toEqual([]);
     expect(emptyRegistry.getNextId(null)).toBeNull();
-    expect(emptyRegistry.getNextId('chrome-grid')).toBeNull();
+    expect(emptyRegistry.getNextId('liquid-chrome')).toBeNull();
   });
 
   it('registers custom 2D and 3D plugins, replaces IDs in place, unregisters, and notifies subscribers with exception isolation', () => {
@@ -215,44 +179,40 @@ describe('createVisualizerRegistry', () => {
       name: 'Neon Wave',
     });
     const custom3D = createFakeThreeVisualizerPlugin({
-      id: 'cyber-orb',
-      name: 'Cyber Core Custom',
+      id: 'liquid-chrome',
+      name: 'Liquid Chrome Custom',
     });
     registry.register(custom2D.plugin);
 
     expect(registry.list().map((plugin) => plugin.id)).toEqual([
-      'chrome-grid',
-      'cyber-orb',
-      'holo-tunnel',
+      'liquid-chrome',
       'neon-wave',
     ]);
     expect(registry.get('neon-wave')).toBe(custom2D.plugin);
     expect(isThreeVisualizerPlugin(custom2D.plugin)).toBe(false);
+    expect(registry.getNextId('liquid-chrome')).toBe('neon-wave');
+    expect(registry.getNextId('neon-wave')).toBe('liquid-chrome');
 
     registry.register(custom3D.plugin);
     expect(registry.list().map((plugin) => plugin.id)).toEqual([
-      'chrome-grid',
-      'cyber-orb',
-      'holo-tunnel',
+      'liquid-chrome',
       'neon-wave',
     ]);
-    expect(registry.get('cyber-orb')?.name).toBe('Cyber Core Custom');
+    expect(registry.get('liquid-chrome')?.name).toBe('Liquid Chrome Custom');
     expect(isThreeVisualizerPlugin(custom3D.plugin)).toBe(true);
 
     expect(registry.unregister('missing-plugin')).toBe(false);
     expect(registry.unregister('neon-wave')).toBe(true);
     expect(registry.get('neon-wave')).toBeUndefined();
     expect(registry.list().map((plugin) => plugin.id)).toEqual([
-      'chrome-grid',
-      'cyber-orb',
-      'holo-tunnel',
+      'liquid-chrome',
     ]);
 
     expect(notifications).toHaveLength(3);
     expect(survivingListener).toHaveBeenCalledTimes(3);
 
     unsubscribe();
-    registry.unregister('holo-tunnel');
+    registry.unregister('liquid-chrome');
     expect(notifications).toHaveLength(3);
     expect(survivingListener).toHaveBeenCalledTimes(4);
   });
@@ -270,164 +230,397 @@ describe('createVisualizerRegistry', () => {
     expect(() => registry.register(emptyPlugin)).toThrow();
     expect(() => registry.register(whitespacePlugin)).toThrow();
     expect(registry.list().map((plugin) => plugin.id)).toEqual([
-      'chrome-grid',
-      'cyber-orb',
-      'holo-tunnel',
+      'liquid-chrome',
     ]);
     expect(listener).not.toHaveBeenCalled();
   });
 });
 
-describe('built-in 3D visualizers', () => {
-  function snapshotSceneSignatures(scene: THREE.Scene): number[] {
-    const values: number[] = [];
-    scene.traverse((obj) => {
-      values.push(
-        obj.position.x,
-        obj.position.y,
-        obj.position.z,
-        obj.rotation.x,
-        obj.rotation.y,
-        obj.rotation.z,
-        obj.scale.x,
-        obj.scale.y,
-        obj.scale.z,
-      );
-      const meshOrLine = obj as THREE.Mesh | THREE.Line;
-      if (meshOrLine.geometry) {
-        const pos = meshOrLine.geometry.getAttribute('position');
-        if (pos) {
-          const arr = pos.array;
-          for (let i = 0; i < Math.min(24, arr.length); i++) {
-            values.push(arr[i]);
-          }
-        }
-      }
-    });
-    return values;
+describe('Liquid Chrome shader visualizer', () => {
+  function stripGlslComments(source: string): string {
+    return source
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/.*$/gm, '');
   }
 
-  it.each<{
-    label: string;
-    create: () => ThreeVisualizerPlugin;
-  }>([
-    { label: 'chrome-grid', create: createChromeGridVisualizer },
-    { label: 'cyber-orb', create: createCyberOrbVisualizer },
-    { label: 'holo-tunnel', create: createHoloTunnelVisualizer },
-  ])(
-    '$label updates finite transforms on loud/silent/idle/empty/zero-dim frames, resets, and disposes idempotently',
-    ({ create }) => {
-      const plugin = create();
-      expect(plugin.kind).toBe('3d');
+  function extractSmoothstepCalls(
+    shader: string,
+  ): Array<{ call: string; args: string[] }> {
+    const calls: Array<{ call: string; args: string[] }> = [];
+    for (const match of shader.matchAll(/\bsmoothstep\s*\(/g)) {
+      const start = match.index;
+      if (start === undefined) {
+        continue;
+      }
+      const openParen = start + match[0].length - 1;
+      let depth = 0;
+      let argStart = openParen + 1;
+      let closeParen = -1;
+      const args: string[] = [];
 
-      const instance = plugin.createScene();
-      expect(instance.scene).toBeInstanceOf(THREE.Scene);
-      expect(instance.camera).toBeInstanceOf(THREE.PerspectiveCamera);
+      for (let i = openParen; i < shader.length; i++) {
+        const ch = shader[i];
+        if (ch === '(') {
+          depth++;
+        } else if (ch === ')') {
+          depth--;
+          if (depth === 0) {
+            args.push(shader.slice(argStart, i).trim());
+            closeParen = i;
+            break;
+          }
+        } else if (ch === ',' && depth === 1) {
+          args.push(shader.slice(argStart, i).trim());
+          argStart = i + 1;
+        }
+      }
 
-      const disposables = collectSceneDisposables(instance.scene);
-      expect(disposables.length).toBeGreaterThan(0);
-      const disposeSpies = disposables.map((item) => vi.spyOn(item, 'dispose'));
+      expect(
+        closeParen,
+        `unclosed smoothstep call at index ${start}`,
+      ).toBeGreaterThan(openParen);
+      calls.push({
+        call: shader.slice(start, closeParen + 1),
+        args,
+      });
+    }
+    return calls;
+  }
 
-      instance.resize(800, 200);
-      expect((instance.camera as THREE.PerspectiveCamera).aspect).toBeCloseTo(
-        4,
-        4,
-      );
-      instance.resize(0, 0);
-      instance.resize(Number.NaN, 120);
-      expect((instance.camera as THREE.PerspectiveCamera).aspect).toBeCloseTo(
-        4,
-        4,
-      );
+  function extractShaderMesh(scene: THREE.Scene): THREE.Mesh {
+    expect(scene.children).toHaveLength(1);
+    const child = scene.children[0];
+    expect(child).toBeInstanceOf(THREE.Mesh);
+    return child as THREE.Mesh;
+  }
 
-      const baseline = snapshotSceneSignatures(instance.scene);
+  it('uses an OrthographicCamera, a single fullscreen PlaneGeometry(2, 2) quad, and strict GLSL ES 1.00 invariants', () => {
+    const plugin = createLiquidChromeVisualizer();
+    expect(plugin.kind).toBe('3d');
+    expect(plugin.id).toBe('liquid-chrome');
+    expect(plugin.name).toBe('Liquid Chrome');
 
-      const loudFreq = new Uint8Array(128).fill(255);
-      const loudWave = new Uint8Array(128).map((_, idx) =>
-        idx % 2 === 0 ? 12 : 244,
-      );
-      instance.update(
-        makeFrame({
-          frequencyData: loudFreq,
-          timeDomainData: loudWave,
-          isPlaying: true,
-          timestampMs: 100,
-        }),
-        0.05,
-      );
-      assertAllSceneTransformsFinite(instance.scene);
+    const instance = plugin.createScene();
+    expect(instance.scene).toBeInstanceOf(THREE.Scene);
+    expect(instance.camera).toBeInstanceOf(THREE.OrthographicCamera);
 
-      const afterLoud = snapshotSceneSignatures(instance.scene);
-      expect(afterLoud).not.toEqual(baseline);
+    const cam = instance.camera as THREE.OrthographicCamera;
+    expect(cam.left).toBe(-1);
+    expect(cam.right).toBe(1);
+    expect(cam.top).toBe(1);
+    expect(cam.bottom).toBe(-1);
+    expect(cam.near).toBe(0);
+    expect(cam.far).toBe(1);
 
-      instance.update(
-        makeFrame({
-          frequencyData: new Uint8Array(128).fill(0),
-          timeDomainData: new Uint8Array(128).fill(128),
-          isPlaying: true,
-          timestampMs: 120,
-        }),
-        0.02,
-      );
-      instance.update(
-        makeFrame({
-          frequencyData: new Uint8Array(0),
-          timeDomainData: new Uint8Array(0),
-          isPlaying: false,
-          width: 0,
-          height: 0,
-          timestampMs: 0,
-        }),
-        0,
-      );
-      assertAllSceneTransformsFinite(instance.scene);
+    const quad = extractShaderMesh(instance.scene);
+    expect(quad.frustumCulled).toBe(false);
+    expect(quad.geometry).toBeInstanceOf(THREE.PlaneGeometry);
+    const planeParams = (quad.geometry as THREE.PlaneGeometry).parameters;
+    expect(planeParams.width).toBe(2);
+    expect(planeParams.height).toBe(2);
 
-      instance.reset?.();
-      assertAllSceneTransformsFinite(instance.scene);
-      const afterReset = snapshotSceneSignatures(instance.scene);
-      expect(afterReset).toEqual(baseline);
+    expect(quad.material).toBeInstanceOf(THREE.ShaderMaterial);
+    const mat = quad.material as THREE.ShaderMaterial;
+    expect(mat.depthTest).toBe(false);
+    expect(mat.depthWrite).toBe(false);
+    expect(mat.toneMapped).toBe(false);
 
+    const requiredUniforms = [
+      'uTime',
+      'uResolution',
+      'uBass',
+      'uMid',
+      'uTreble',
+      'uOverall',
+      'uPlaying',
+      'uReducedMotion',
+      'uSpectrum',
+      'uWave',
+    ];
+    for (const key of requiredUniforms) {
+      expect(mat.uniforms[key]).toBeDefined();
+    }
+    expect(mat.uniforms.uResolution.value).toBeInstanceOf(THREE.Vector2);
+    expect((mat.uniforms.uResolution.value as THREE.Vector2).x).toBe(960);
+    expect((mat.uniforms.uResolution.value as THREE.Vector2).y).toBe(360);
+    expect(mat.uniforms.uSpectrum.value).toHaveLength(8);
+    expect(mat.uniforms.uWave.value).toHaveLength(8);
+
+    const vs = stripGlslComments(mat.vertexShader);
+    const fs = stripGlslComments(mat.fragmentShader);
+
+    expect(fs.trimStart().startsWith('precision highp float;')).toBe(true);
+    expect(fs).toContain('gl_FragColor');
+    expect(vs).toContain('varying vec2 vUv;');
+    expect(fs).toContain('varying vec2 vUv;');
+    expect(vs).not.toContain('gl_FragCoord');
+    expect(fs).not.toContain('gl_FragCoord');
+
+    const fsMatches = { brackets: 0, smoothsteps: 0, loops: 0 };
+    for (const shader of [vs, fs]) {
+      // No GLSL 3.00-only syntax or forbidden constructs.
+      expect(shader).not.toMatch(/^\s*(in|out)\s+/m);
+      expect(shader).not.toMatch(/\buint\b/);
+      expect(shader).not.toContain('%');
+      expect(shader).not.toMatch(/\btanh\s*\(/);
+
+      // Every array subscript must be a constant integer literal.
+      const brackets = shader.match(/\[[^\]]*\]/g) ?? [];
+      for (const bracket of brackets) {
+        expect(bracket).toMatch(/^\[\s*\d+\s*\]$/);
+      }
+
+      // Every smoothstep(edge0, edge1, x) with numeric literals must satisfy edge0 < edge1.
+      const smoothsteps = extractSmoothstepCalls(shader);
+      for (const { call, args } of smoothsteps) {
+        expect(args, call).toHaveLength(3);
+        const edge0 = args[0].length > 0 ? Number(args[0]) : Number.NaN;
+        const edge1 = args[1].length > 0 ? Number(args[1]) : Number.NaN;
+        if (Number.isFinite(edge0) && Number.isFinite(edge1)) {
+          expect(edge0, call).toBeLessThan(edge1);
+        }
+      }
+
+      // Every for loop must use a compile-time constant bound.
+      const loops = shader.match(/for\s*\([^)]*\)/g) ?? [];
+      for (const loopHeader of loops) {
+        expect(loopHeader).toMatch(
+          /^for\s*\(\s*int\s+\w+\s*=\s*\d+\s*;\s*\w+\s*<\s*(?:\d+|[A-Z][A-Z0-9_]*)\s*;\s*\w+\+\+\s*\)$/,
+        );
+      }
+
+      if (shader === fs) {
+        fsMatches.brackets = brackets.length;
+        fsMatches.smoothsteps = smoothsteps.length;
+        fsMatches.loops = loops.length;
+      }
+    }
+
+    expect(fsMatches.brackets).toBeGreaterThan(0);
+    expect(fsMatches.smoothsteps).toBeGreaterThan(0);
+    expect(fsMatches.loops).toBeGreaterThan(0);
+
+    instance.dispose();
+  });
+
+  it('updates finite uniforms smoothly on loud/silent/idle/negative-delta/empty frames and preserves uResolution across reset', () => {
+    const plugin = createLiquidChromeVisualizer();
+    const instance = plugin.createScene();
+    const quad = extractShaderMesh(instance.scene);
+    const mat = quad.material as THREE.ShaderMaterial;
+    const uniforms = mat.uniforms;
+
+    instance.resize(800, 200);
+    expect((uniforms.uResolution.value as THREE.Vector2).x).toBe(800);
+    expect((uniforms.uResolution.value as THREE.Vector2).y).toBe(200);
+    instance.resize(0, 0);
+    instance.resize(Number.NaN, 120);
+    expect((uniforms.uResolution.value as THREE.Vector2).x).toBe(800);
+    expect((uniforms.uResolution.value as THREE.Vector2).y).toBe(200);
+
+    const loudFreq = new Uint8Array(128).fill(255);
+    const loudWave = new Uint8Array(128).map((_, idx) =>
+      idx % 2 === 0 ? 12 : 244,
+    );
+    instance.update(
+      makeFrame({
+        frequencyData: loudFreq,
+        timeDomainData: loudWave,
+        isPlaying: true,
+        timestampMs: 100,
+      }),
+      0.05,
+    );
+
+    expect(uniforms.uReducedMotion.value).toBe(0);
+    expect(uniforms.uTime.value).toBeGreaterThan(0);
+    expect(uniforms.uPlaying.value).toBeGreaterThan(0);
+    expect(uniforms.uBass.value).toBeGreaterThan(0);
+    expect(uniforms.uMid.value).toBeGreaterThan(0);
+    expect(uniforms.uTreble.value).toBeGreaterThan(0);
+    expect(uniforms.uOverall.value).toBeGreaterThan(0);
+
+    const specVecs = uniforms.uSpectrum.value as THREE.Vector4[];
+    const waveVecs = uniforms.uWave.value as THREE.Vector4[];
+    let maxSpec = 0;
+    let minWave = 0;
+    let maxWave = 0;
+    for (let i = 0; i < 8; i++) {
+      for (const val of [specVecs[i].x, specVecs[i].y, specVecs[i].z, specVecs[i].w]) {
+        expect(Number.isFinite(val)).toBe(true);
+        expect(val).toBeGreaterThanOrEqual(0);
+        expect(val).toBeLessThanOrEqual(1);
+        maxSpec = Math.max(maxSpec, val);
+      }
+      for (const val of [waveVecs[i].x, waveVecs[i].y, waveVecs[i].z, waveVecs[i].w]) {
+        expect(Number.isFinite(val)).toBe(true);
+        expect(val).toBeGreaterThanOrEqual(-1);
+        expect(val).toBeLessThanOrEqual(1);
+        minWave = Math.min(minWave, val);
+        maxWave = Math.max(maxWave, val);
+      }
+    }
+    expect(maxSpec).toBeGreaterThan(0);
+    expect(minWave).toBeLessThan(0);
+    expect(maxWave).toBeGreaterThan(0);
+    expect(Math.abs(minWave)).toBeCloseTo(maxWave, 5);
+
+    const timeAfterLoud = uniforms.uTime.value as number;
+    const bassAfterLoud = uniforms.uBass.value as number;
+
+    // Silent playing frame decays energy while advancing uTime.
+    instance.update(
+      makeFrame({
+        frequencyData: new Uint8Array(128).fill(0),
+        timeDomainData: new Uint8Array(128).fill(128),
+        isPlaying: true,
+        timestampMs: 120,
+      }),
+      0.04,
+    );
+    expect(uniforms.uBass.value).toBeLessThan(bassAfterLoud);
+    expect(uniforms.uTime.value).toBeGreaterThan(timeAfterLoud);
+
+    // Idle animated frame still advances uTime gently.
+    const timeBeforeIdle = uniforms.uTime.value as number;
+    instance.update(
+      makeFrame({
+        frequencyData: new Uint8Array(128).fill(0),
+        timeDomainData: new Uint8Array(128).fill(128),
+        isPlaying: false,
+        timestampMs: 160,
+      }),
+      0.05,
+    );
+    expect(uniforms.uTime.value).toBeGreaterThan(timeBeforeIdle);
+    expect(uniforms.uReducedMotion.value).toBe(0);
+
+    // Negative / NaN deltaSec and empty/zero-dim frames stay finite without rewinding time.
+    const timeBeforeEdge = uniforms.uTime.value as number;
+    instance.update(makeFrame({ frequencyData: loudFreq }), -0.5);
+    instance.update(makeFrame({ frequencyData: loudFreq }), Number.NaN);
+    instance.update(
+      makeFrame({
+        frequencyData: new Uint8Array(0),
+        timeDomainData: new Uint8Array(0),
+        isPlaying: false,
+        width: 0,
+        height: 0,
+        timestampMs: 180,
+      }),
+      0,
+    );
+    expect(uniforms.uTime.value).toBe(timeBeforeEdge);
+    for (const key of [
+      'uTime',
+      'uBass',
+      'uMid',
+      'uTreble',
+      'uOverall',
+      'uPlaying',
+      'uReducedMotion',
+    ]) {
+      expect(Number.isFinite(uniforms[key].value)).toBe(true);
+    }
+
+    // reset() restores baseline uniforms while preserving uResolution.
+    instance.reset?.();
+    expect(uniforms.uTime.value).toBe(0);
+    expect(uniforms.uBass.value).toBe(0);
+    expect(uniforms.uMid.value).toBe(0);
+    expect(uniforms.uTreble.value).toBe(0);
+    expect(uniforms.uOverall.value).toBe(0);
+    expect(uniforms.uPlaying.value).toBe(0);
+    expect(uniforms.uReducedMotion.value).toBe(0);
+    expect((uniforms.uResolution.value as THREE.Vector2).x).toBe(800);
+    expect((uniforms.uResolution.value as THREE.Vector2).y).toBe(200);
+    for (let i = 0; i < 8; i++) {
+      expect(specVecs[i].toArray()).toEqual([0, 0, 0, 0]);
+      expect(waveVecs[i].toArray()).toEqual([0, 0, 0, 0]);
+    }
+
+    instance.dispose();
+  });
+
+  it('freezes uTime and zeroes audio uniforms on reduced-motion or static frames, and disposes idempotently', () => {
+    const plugin = createLiquidChromeVisualizer();
+    const instance = plugin.createScene();
+    const quad = extractShaderMesh(instance.scene);
+    const mat = quad.material as THREE.ShaderMaterial;
+    const uniforms = mat.uniforms;
+
+    const disposables = collectSceneDisposables(instance.scene);
+    expect(disposables).toHaveLength(2);
+    const disposeSpies = disposables.map((item) => vi.spyOn(item, 'dispose'));
+
+    const loudFreq = new Uint8Array(128).fill(255);
+    const loudWave = new Uint8Array(128).fill(240);
+    instance.update(
+      makeFrame({
+        frequencyData: loudFreq,
+        timeDomainData: loudWave,
+        isPlaying: true,
+        timestampMs: 100,
+      }),
+      0.05,
+    );
+    const frozenTime = uniforms.uTime.value as number;
+    expect(frozenTime).toBeGreaterThan(0);
+
+    // Explicit reducedMotion: true freezes uTime and clears audio/playing buffers.
+    instance.update(
+      makeFrame({
+        frequencyData: loudFreq,
+        timeDomainData: loudWave,
+        isPlaying: true,
+        timestampMs: 150,
+        reducedMotion: true,
+      }),
+      0.05,
+    );
+    expect(uniforms.uReducedMotion.value).toBe(1);
+    expect(uniforms.uTime.value).toBe(frozenTime);
+    expect(uniforms.uPlaying.value).toBe(0);
+    expect(uniforms.uBass.value).toBe(0);
+    expect(uniforms.uMid.value).toBe(0);
+    expect(uniforms.uTreble.value).toBe(0);
+    expect(uniforms.uOverall.value).toBe(0);
+
+    const specVecs = uniforms.uSpectrum.value as THREE.Vector4[];
+    const waveVecs = uniforms.uWave.value as THREE.Vector4[];
+    for (let i = 0; i < 8; i++) {
+      expect(specVecs[i].toArray()).toEqual([0, 0, 0, 0]);
+      expect(waveVecs[i].toArray()).toEqual([0, 0, 0, 0]);
+    }
+
+    // Static idle frame (timestampMs: 0, deltaSec: 0) also activates frozen pose.
+    instance.reset?.();
+    instance.update(
+      makeFrame({
+        isPlaying: false,
+        timestampMs: 0,
+      }),
+      0,
+    );
+    expect(uniforms.uReducedMotion.value).toBe(1);
+    expect(uniforms.uTime.value).toBe(0);
+    expect(uniforms.uPlaying.value).toBe(0);
+
+    // Single dispose() cleans up geometry and shader material once; repeats & post-dispose calls are safe no-ops.
+    instance.dispose();
+    for (const spy of disposeSpies) {
+      expect(spy).toHaveBeenCalledTimes(1);
+    }
+
+    expect(() => {
       instance.dispose();
-      for (const spy of disposeSpies) {
-        expect(spy).toHaveBeenCalledTimes(1);
-      }
-
-      // Second dispose() and post-dispose calls are idempotent and safe.
-      expect(() => {
-        instance.dispose();
-        instance.update(makeFrame({ frequencyData: loudFreq }), 0.016);
-        instance.resize(960, 360);
-        instance.reset?.();
-      }).not.toThrow();
-      for (const spy of disposeSpies) {
-        expect(spy).toHaveBeenCalledTimes(1);
-      }
-    },
-  );
-
-  it('configures hero 960/360 aspect ratio and tuned camera framing on built-in 3D scenes', () => {
-    const chromeScene = createChromeGridVisualizer().createScene();
-    const chromeCam = chromeScene.camera as THREE.PerspectiveCamera;
-    expect(chromeCam.aspect).toBeCloseTo(960 / 360, 5);
-    expect(chromeCam.fov).toBe(50);
-    expect(chromeCam.position.x).toBe(0);
-    expect(chromeCam.position.y).toBeCloseTo(2.8, 5);
-    expect(chromeCam.position.z).toBeCloseTo(9.2, 5);
-    chromeScene.dispose();
-
-    const orbScene = createCyberOrbVisualizer().createScene();
-    const orbCam = orbScene.camera as THREE.PerspectiveCamera;
-    expect(orbCam.aspect).toBeCloseTo(960 / 360, 5);
-    expect(orbCam.fov).toBe(46);
-    expect(orbCam.position.x).toBe(0);
-    expect(orbCam.position.y).toBeCloseTo(1.55, 5);
-    expect(orbCam.position.z).toBeCloseTo(8.2, 5);
-    orbScene.dispose();
-
-    const tunnelScene = createHoloTunnelVisualizer().createScene();
-    const tunnelCam = tunnelScene.camera as THREE.PerspectiveCamera;
-    expect(tunnelCam.aspect).toBeCloseTo(960 / 360, 5);
-    tunnelScene.dispose();
+      instance.update(makeFrame({ frequencyData: loudFreq }), 0.016);
+      instance.resize(960, 360);
+      instance.reset?.();
+    }).not.toThrow();
+    for (const spy of disposeSpies) {
+      expect(spy).toHaveBeenCalledTimes(1);
+    }
   });
 });
 

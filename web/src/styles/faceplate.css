@@ -1267,6 +1267,9 @@ section[aria-label='Album tracklist'] > .lib-list > .lib-row {
   min-width: 0;
   min-height: 0;
   background: linear-gradient(180deg, var(--vis-stage-top) 0%, var(--vis-stage-bottom) 100%);
+}
+
+.vis-canvas--interactive {
   cursor: pointer;
 }
 

@@ -6,6 +6,8 @@ import type * as THREE from 'three';
  * the silent zero-crossing center for `timeDomainData`). Buffers are reused across frames,
  * so plugins must copy them before retaining references. `timestampMs` is the frame
  * timestamp in milliseconds, or `0` for static idle / reduced-motion frames.
+ * When `reducedMotion` is `true`, plugins should render a static non-reactive frame
+ * (callers that omit it may still signal static frames via `timestampMs === 0`).
  */
 export interface VisualizerFrame {
   readonly width: number;
@@ -14,6 +16,7 @@ export interface VisualizerFrame {
   readonly timeDomainData: Uint8Array;
   readonly isPlaying: boolean;
   readonly timestampMs: number;
+  readonly reducedMotion?: boolean;
 }
 
 /**

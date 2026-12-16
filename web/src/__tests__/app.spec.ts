@@ -343,17 +343,24 @@ describe('App', () => {
         children.indexOf(header.element) + 1,
       );
 
-      const select = visualizer.get('select[aria-label="Visualizer mode"]');
-      const options = select
-        .findAll('option')
-        .map((opt) => opt.attributes('value'));
-      expect(options).toEqual(['chrome-grid', 'cyber-orb', 'holo-tunnel']);
+      expect(
+        visualizer.find('select[aria-label="Visualizer mode"]').exists(),
+      ).toBe(false);
+      const canvas = visualizer.get('canvas.vis-canvas');
+      expect(canvas.attributes('aria-label')).toBe(
+        'Audio visualizer: Liquid Chrome (Idle)',
+      );
+      expect(canvas.attributes('title')).toBeUndefined();
+      expect(canvas.attributes('tabindex')).toBeUndefined();
+      expect(canvas.classes()).not.toContain('vis-canvas--interactive');
       expect(canvas2dHandle.calls.length).toBeGreaterThan(0);
       expect(errorSpy).not.toHaveBeenCalled();
 
-      await visualizer.get('canvas.vis-canvas').trigger('click');
+      await canvas.trigger('click');
       await flushPromises();
-      expect((select.element as HTMLSelectElement).value).toBe('cyber-orb');
+      expect(canvas.attributes('aria-label')).toBe(
+        'Audio visualizer: Liquid Chrome (Idle)',
+      );
       expect(errorSpy).not.toHaveBeenCalled();
     } finally {
       wrapper.unmount();

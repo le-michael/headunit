@@ -281,6 +281,9 @@ export function createFakeVisualizerPlugin(
         timeDomainData: new Uint8Array(frame.timeDomainData),
         isPlaying: frame.isPlaying,
         timestampMs: frame.timestampMs,
+        ...(frame.reducedMotion !== undefined
+          ? { reducedMotion: frame.reducedMotion }
+          : {}),
       });
       overrides?.onRender?.(ctx, frame);
     },
@@ -447,6 +450,9 @@ export function createFakeThreeVisualizerPlugin(
               timeDomainData: new Uint8Array(frame.timeDomainData),
               isPlaying: frame.isPlaying,
               timestampMs: frame.timestampMs,
+              ...(frame.reducedMotion !== undefined
+                ? { reducedMotion: frame.reducedMotion }
+                : {}),
             },
             deltaSec,
           });

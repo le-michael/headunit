@@ -61,9 +61,9 @@ npm run dev
 - **Album Library & Tracklist:** Opens directly to a paginated album browser (`getAlbumList2`) with four sort modes (`Alphabetical`, `By Artist`, `Newest`, `Random`), `ResizeObserver`-powered `Size: Auto` pagination (plus explicit `8`/`10`/`20`/`50` page sizes), and album tracklists (`getAlbum`) with `Play Album` and click-to-play track rows.
 - **Audio Deck (`AudioDeck`):** Compact playback deck backed by HTML5 `<audio>` against `/rest/stream`, featuring a full-width playback scrubber, volume/mute controls, HTTP byte-range seeking, and lightweight stream probe diagnostics for playback errors.
 - **Hero Resolution-Scaled 3D Visualizer (`VisualizerPanel`):** Recessed midnight cyber-blue stage anchored above the library and driven by Web Audio `AnalyserNode` sampling through a shared WebGL2 `WebGLRenderer`:
-  - Ships with three built-in procedural Three.js 3D presets: **Chrome Horizon** (`chrome-grid`), **Cyber Core** (`cyber-orb`), and **Holo Tunnel** (`holo-tunnel`).
+  - Ships with the signature pure-GLSL **Liquid Chrome** (`liquid-chrome`) fragment shader visualizer featuring raymarched organic liquid-mercury metaballs, twisted sculptural tendrils, ferrofluid gyroid ripples, studio softbox chrome reflections, thin-film Fresnel iridescence, and a domain-warped acoustic silk backdrop.
   - Scales dynamically with the viewport (`240..4096 × 120..2160`, `960×360` default, `devicePixelRatio` capped at `2`) via `ResizeObserver`.
-  - Supports preset switching via the dropdown or clicking / pressing `Enter` or `Space` on the stage, a `Hide`/`Show` collapse toggle with full GPU resource disposal, WebGL context loss/restore recovery, automatic 2D Technozen canvas fallback when WebGL2 is unavailable, and a single static frame when `prefers-reduced-motion: reduce` is active.
+  - Automatically activates the mode dropdown and click / `Enter` / `Space` stage switching whenever custom plugins are registered alongside the built-in visualizer, and includes a `Hide`/`Show` collapse toggle with full GPU resource disposal, WebGL context loss/restore recovery, automatic 2D Technozen canvas fallback when WebGL2 is unavailable, and a single static frame when `prefers-reduced-motion: reduce` is active.
 
 ---
 
@@ -110,8 +110,8 @@ import { createVisualizerRegistry } from './visualizers/registry';
 
 const visualizerRegistry = createVisualizerRegistry();
 
-// Optional: remove a built-in preset by ID ('chrome-grid' | 'cyber-orb' | 'holo-tunnel')
-// visualizerRegistry.unregister('holo-tunnel');
+// Optional: replace or remove the built-in preset by ID ('liquid-chrome')
+// visualizerRegistry.unregister('liquid-chrome');
 
 // Register a custom 3D plugin (dispose all owned geometries & materials in dispose())
 visualizerRegistry.register({

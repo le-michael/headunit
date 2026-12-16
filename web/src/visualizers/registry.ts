@@ -1,14 +1,8 @@
-import { createChromeGridVisualizer } from './chromeGrid';
-import { createCyberOrbVisualizer } from './cyberOrb';
-import { createHoloTunnelVisualizer } from './holoTunnel';
+import { createLiquidChromeVisualizer } from './liquidChrome';
 import type { VisualizerPlugin, VisualizerRegistry } from './types';
 
 function createBuiltinPlugins(): VisualizerPlugin[] {
-  return [
-    createChromeGridVisualizer(),
-    createCyberOrbVisualizer(),
-    createHoloTunnelVisualizer(),
-  ];
+  return [createLiquidChromeVisualizer()];
 }
 
 /**

@@ -109,6 +109,8 @@ const activePlugin = computed<VisualizerPlugin | null>(() => {
   );
 });
 
+const canSwitchPlugin = computed<boolean>(() => plugins.value.length > 1);
+
 const renderSurfaceMode = computed<'3d' | '2d'>(() =>
   activePlugin.value !== null &&
   isThreeVisualizerPlugin(activePlugin.value) &&
@@ -205,6 +207,7 @@ function buildFrame(
     timeDomainData: snapshot.timeDomainData,
     isPlaying: playing,
     timestampMs,
+    reducedMotion: reducedMotion.value,
   };
 }
 
@@ -547,6 +550,9 @@ function onSelectChange(event: Event): void {
 }
 
 function cycleVisualizer(): void {
+  if (plugins.value.length <= 1) {
+    return;
+  }
   if (
     player.isPlaying.value &&
     connection.isAuthenticated.value &&
@@ -749,9 +755,9 @@ onUnmounted(() => {
 
       <div class="vis-controls">
         <select
+          v-if="canSwitchPlugin"
           class="lib-select vis-select"
           aria-label="Visualizer mode"
-          :disabled="plugins.length === 0"
           :value="activePluginId ?? ''"
           @change="onSelectChange"
         >
@@ -787,12 +793,13 @@ onUnmounted(() => {
         :key="renderSurfaceMode"
         ref="canvasEl"
         class="vis-canvas"
+        :class="{ 'vis-canvas--interactive': canSwitchPlugin }"
         width="960"
         height="360"
         role="img"
         :aria-label="canvasAriaLabel"
-        title="Click to switch visualizer"
-        tabindex="0"
+        :title="canSwitchPlugin ? 'Click to switch visualizer' : undefined"
+        :tabindex="canSwitchPlugin ? 0 : undefined"
         @click="cycleVisualizer"
         @keydown.enter.prevent="cycleVisualizer"
         @keydown.space.prevent="cycleVisualizer"
