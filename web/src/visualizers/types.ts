@@ -36,7 +36,15 @@ export interface Canvas2DVisualizerPlugin {
 export interface ThreeVisualizerScene {
   readonly scene: THREE.Scene;
   readonly camera: THREE.Camera;
+  /**
+   * Advances scene state for the current frame.
+   * `deltaSec` is elapsed time in seconds clamped to `[0, 0.1]` (`0` on static idle
+   * or reduced-motion frames).
+   */
   update(frame: VisualizerFrame, deltaSec: number): void;
+  /**
+   * Updates camera projection or viewport-dependent state for positive CSS pixel dimensions.
+   */
   resize(width: number, height: number): void;
   reset?(): void;
   dispose(): void;

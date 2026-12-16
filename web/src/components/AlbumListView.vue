@@ -177,15 +177,8 @@ function handleSortChange(event: Event): void {
 function handlePageSizeChange(event: Event): void {
   clearResizeTimer();
   const target = event.target as HTMLSelectElement;
-  if (target.value === 'auto') {
-    sizeMode.value = 'auto';
-    pageSize.value = measureAutoPageSize();
-    offset.value = 0;
-    void loadAlbums();
-    return;
-  }
   const parsed = Number(target.value);
-  if (EXPLICIT_PAGE_SIZES.includes(parsed)) {
+  if (target.value !== 'auto' && EXPLICIT_PAGE_SIZES.includes(parsed)) {
     sizeMode.value = String(parsed) as AlbumPageSizeMode;
     pageSize.value = parsed;
   } else {
@@ -198,6 +191,7 @@ function handlePageSizeChange(event: Event): void {
 
 function scheduleAutoFitResize(heightPx: number): void {
   if (sizeMode.value !== 'auto' || !Number.isFinite(heightPx) || heightPx <= 0) {
+    clearResizeTimer();
     return;
   }
   const nextSize = fitPageSizeForHeight(heightPx);

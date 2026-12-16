@@ -180,6 +180,7 @@ export function createCyberOrbVisualizer(): ThreeVisualizerPlugin {
           satellites[i].scale.set(1, 1, 1);
         }
         coreLight.intensity = 2.2;
+        coreMat.emissiveIntensity = 0.35;
       }
 
       applyBaseline();

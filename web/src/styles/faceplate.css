@@ -630,24 +630,44 @@ main.lcd-viewport {
   box-shadow:
     inset 1px 1px 0 rgba(69, 93, 128, 0.22),
     inset -1px -1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.din-inspector-drawer,
+.lib-list-viewport > .lib-list:not(.lib-list--autofit),
+section[aria-label='Album tracklist'] > .lib-list,
+ol.queue-list,
+section[aria-label='Search library'],
+section[aria-label='Artists browser'] {
   scrollbar-color: #8fa5c4 #eef5fc;
   scrollbar-width: thin;
 }
 
-.lcd-viewport::-webkit-scrollbar,
-.din-inspector-drawer::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
+.din-inspector-drawer::-webkit-scrollbar,
+.lib-list-viewport > .lib-list:not(.lib-list--autofit)::-webkit-scrollbar,
+section[aria-label='Album tracklist'] > .lib-list::-webkit-scrollbar,
+ol.queue-list::-webkit-scrollbar,
+section[aria-label='Search library']::-webkit-scrollbar,
+section[aria-label='Artists browser']::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
 }
 
-.lcd-viewport::-webkit-scrollbar-track,
-.din-inspector-drawer::-webkit-scrollbar-track {
+.din-inspector-drawer::-webkit-scrollbar-track,
+.lib-list-viewport > .lib-list:not(.lib-list--autofit)::-webkit-scrollbar-track,
+section[aria-label='Album tracklist'] > .lib-list::-webkit-scrollbar-track,
+ol.queue-list::-webkit-scrollbar-track,
+section[aria-label='Search library']::-webkit-scrollbar-track,
+section[aria-label='Artists browser']::-webkit-scrollbar-track {
   background: var(--lcd-ice);
   border-left: 1px solid #b9c9dd;
 }
 
-.lcd-viewport::-webkit-scrollbar-thumb,
-.din-inspector-drawer::-webkit-scrollbar-thumb {
+.din-inspector-drawer::-webkit-scrollbar-thumb,
+.lib-list-viewport > .lib-list:not(.lib-list--autofit)::-webkit-scrollbar-thumb,
+section[aria-label='Album tracklist'] > .lib-list::-webkit-scrollbar-thumb,
+ol.queue-list::-webkit-scrollbar-thumb,
+section[aria-label='Search library']::-webkit-scrollbar-thumb,
+section[aria-label='Artists browser']::-webkit-scrollbar-thumb {
   background: linear-gradient(180deg, #f4f8fc 0%, #b9c9dd 100%);
   border-top: 1px solid var(--chrome-specular);
   border-left: 1px solid var(--chrome-specular);
@@ -715,8 +735,6 @@ main.lcd-viewport {
     inset 1px 1px 0 rgba(69, 93, 128, 0.22),
     inset -1px -1px 0 rgba(255, 255, 255, 0.9);
   overflow: auto;
-  scrollbar-color: #8fa5c4 #eef5fc;
-  scrollbar-width: thin;
 }
 
 /* Technozen Chrome Server Connection Modal Dialog */

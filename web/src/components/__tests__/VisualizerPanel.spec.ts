@@ -277,6 +277,28 @@ describe('VisualizerPanel', () => {
     ]);
     expect((select.element as HTMLSelectElement).value).toBe('p1');
     expect(p1.resetCount).toBe(0);
+    expect(raf.pendingCount()).toBe(1);
+    expect(raf.flushNextFrame(16)).toBe(true);
+    expect(p1.renderedFrames).toHaveLength(1);
+    expect(p1.renderedFrames[0].timestampMs).toBe(16);
+
+    // Unregistering an inactive plugin keeps the active plugin animating uninterrupted.
+    expect(registry.unregister('p3')).toBe(true);
+    await nextTick();
+    expect(wrapper.findAll('option').map((opt) => opt.attributes('value'))).toEqual([
+      'p1',
+      'p2',
+    ]);
+    expect((select.element as HTMLSelectElement).value).toBe('p1');
+    expect(p1.resetCount).toBe(0);
+    expect(raf.pendingCount()).toBe(1);
+    expect(raf.flushNextFrame(24)).toBe(true);
+    expect(p1.renderedFrames).toHaveLength(2);
+    expect(p1.renderedFrames[1].timestampMs).toBe(24);
+
+    registry.register(p3.plugin);
+    await nextTick();
+    expect(raf.pendingCount()).toBe(1);
 
     await select.setValue('p2');
     expect(p1.resetCount).toBe(1);
@@ -290,8 +312,10 @@ describe('VisualizerPanel', () => {
       'p3',
     ]);
     expect((select.element as HTMLSelectElement).value).toBe('p1');
+    expect(raf.pendingCount()).toBe(1);
     expect(raf.flushNextFrame(32)).toBe(true);
-    expect(p1.renderedFrames).toHaveLength(1);
+    expect(p1.renderedFrames).toHaveLength(3);
+    expect(p1.renderedFrames[2].timestampMs).toBe(32);
 
     registry.unregister('p1');
     registry.unregister('p3');
@@ -1011,6 +1035,54 @@ describe('VisualizerPanel', () => {
     expect(raf.flushNextFrame(32)).toBe(true);
     await fallbackWrapper.get('select[aria-label="Visualizer mode"]').setValue('t2');
     expect(raf.flushNextFrame(48)).toBe(true);
+    expect(unavailableFactory.callCount).toBe(1);
+  });
+
+  it('keeps rAF running and continues 2D fallback rendering on live registry mutations while WebGL2 is unavailable', async () => {
+    const raf = useManualRaf();
+    const canvas2dHandle = stubCanvas2dContext();
+    const { connection, player } = createTestStores({ connected: true });
+    const three1 = createFakeThreeVisualizerPlugin({ id: 't1', name: 'Three One' });
+    const three2 = createFakeThreeVisualizerPlugin({ id: 't2', name: 'Three Two' });
+
+    const unavailableFactory = createFakeThreeRendererFactory({
+      failOnCreate: true,
+    });
+    const registry = createVisualizerRegistry([three1.plugin]);
+
+    trackWrapper(
+      mount(VisualizerPanel, {
+        props: {
+          connection,
+          player,
+          registry,
+          threeRendererFactory: unavailableFactory.factory,
+        },
+      }),
+    );
+    await nextTick();
+
+    expect(unavailableFactory.callCount).toBe(1);
+    expect(raf.pendingCount()).toBe(1);
+    expect(raf.flushNextFrame(16)).toBe(true);
+    const callsAfterFirstFrame = canvas2dHandle.calls.length;
+    expect(callsAfterFirstFrame).toBeGreaterThan(0);
+
+    registry.register(three2.plugin);
+    await nextTick();
+
+    expect(raf.pendingCount()).toBe(1);
+    expect(raf.flushNextFrame(32)).toBe(true);
+    const callsAfterRegisterFrame = canvas2dHandle.calls.length;
+    expect(callsAfterRegisterFrame).toBeGreaterThan(callsAfterFirstFrame);
+    expect(unavailableFactory.callCount).toBe(1);
+
+    expect(registry.unregister('t2')).toBe(true);
+    await nextTick();
+
+    expect(raf.pendingCount()).toBe(1);
+    expect(raf.flushNextFrame(48)).toBe(true);
+    expect(canvas2dHandle.calls.length).toBeGreaterThan(callsAfterRegisterFrame);
     expect(unavailableFactory.callCount).toBe(1);
   });
 

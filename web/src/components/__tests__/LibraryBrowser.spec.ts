@@ -1078,4 +1078,109 @@ describe('LibraryBrowser', () => {
       vi.useRealTimers();
     }
   });
+
+  it('clamps auto-fit page size to min/max bounds and cancels pending debounced resize fetches on collapse, disconnect, or unmount', async () => {
+    vi.useFakeTimers();
+    activeResizeCtrl = stubResizeObserver();
+
+    const makePageAlbums = (count: number) =>
+      Array.from({ length: count }, (_, idx) =>
+        makeAlbum({
+          id: `al_clamp_${idx + 1}`,
+          name: `Clamp Album ${idx + 1}`,
+          artist: 'Clamp Artist',
+        }),
+      );
+
+    const fake = createFakeFetch([
+      // 1. Initial auto load (size=8)
+      makeJsonResponse(
+        makeSubsonicOkEnvelope({
+          albumList2: { album: makePageAlbums(2) },
+        }),
+      ),
+      // 2. Min clamp: height=100px => MIN_AUTO_PAGE_SIZE=5
+      makeJsonResponse(
+        makeSubsonicOkEnvelope({
+          albumList2: { album: makePageAlbums(2) },
+        }),
+      ),
+      // 3. Max clamp: height=1200px => MAX_AUTO_PAGE_SIZE=24
+      makeJsonResponse(
+        makeSubsonicOkEnvelope({
+          albumList2: { album: makePageAlbums(2) },
+        }),
+      ),
+      // 4. Reconnect mount (size=8) before unmount cancellation check
+      makeJsonResponse(
+        makeSubsonicOkEnvelope({
+          albumList2: { album: makePageAlbums(2) },
+        }),
+      ),
+    ]);
+
+    const { connection, player } = createConnectedSetup(fake);
+    const wrapper = mount(LibraryBrowser, {
+      props: { connection, player },
+    });
+    await flushPromises();
+
+    try {
+      expect(fake.requests).toHaveLength(1);
+      const viewportEl = wrapper.get('.lib-list-viewport').element;
+
+      // Very short viewport clamps to MIN_AUTO_PAGE_SIZE (5).
+      activeResizeCtrl.trigger(viewportEl, { width: 800, height: 100 });
+      vi.advanceTimersByTime(120);
+      await flushPromises();
+
+      expect(fake.requests).toHaveLength(2);
+      expect(new URL(fake.requests[1].url).searchParams.get('size')).toBe('5');
+      expect(new URL(fake.requests[1].url).searchParams.get('offset')).toBe('0');
+
+      // Very tall viewport clamps to MAX_AUTO_PAGE_SIZE (24).
+      activeResizeCtrl.trigger(viewportEl, { width: 800, height: 1200 });
+      vi.advanceTimersByTime(120);
+      await flushPromises();
+
+      expect(fake.requests).toHaveLength(3);
+      expect(new URL(fake.requests[2].url).searchParams.get('size')).toBe('24');
+      expect(new URL(fake.requests[2].url).searchParams.get('offset')).toBe('0');
+
+      // Non-positive height cancels an already pending debounced resize timer.
+      activeResizeCtrl.trigger(viewportEl, { width: 800, height: 432 });
+      activeResizeCtrl.trigger(viewportEl, { width: 800, height: 0 });
+      vi.advanceTimersByTime(150);
+      await flushPromises();
+      expect(fake.requests).toHaveLength(3);
+
+      // Disconnecting before debounce elapses cancels pending resize fetch cleanly.
+      activeResizeCtrl.trigger(viewportEl, { width: 800, height: 432 });
+      connection.disconnect();
+      vi.advanceTimersByTime(150);
+      await flushPromises();
+      expect(fake.requests).toHaveLength(3);
+
+      // Reconnect, trigger a resize, then unmount immediately before 120ms: zero stray requests.
+      connection.connect({
+        serverUrl: 'https://music.example.com',
+        auth: { mode: 'apiKey', apiKey: 'test-key' },
+      });
+      await flushPromises();
+      expect(fake.requests).toHaveLength(4);
+
+      const remountedViewportEl = wrapper.get('.lib-list-viewport').element;
+      activeResizeCtrl.trigger(remountedViewportEl, { width: 800, height: 432 });
+      wrapper.unmount();
+      vi.advanceTimersByTime(150);
+      await flushPromises();
+      expect(fake.requests).toHaveLength(4);
+    } finally {
+      player.dispose();
+      wrapper.unmount();
+      activeResizeCtrl.restore();
+      activeResizeCtrl = null;
+      vi.useRealTimers();
+    }
+  });
 });

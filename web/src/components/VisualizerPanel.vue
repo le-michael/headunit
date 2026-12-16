@@ -311,6 +311,10 @@ function syncSurfaceAndPlayback(): void {
   const plugin = activePlugin.value;
   const canvas = canvasEl.value;
   if (!plugin || !canvas) {
+    if (resizeObserver !== null && observedCanvas !== null) {
+      resizeObserver.unobserve(observedCanvas);
+      observedCanvas = null;
+    }
     stopLoop();
     return;
   }
@@ -459,8 +463,10 @@ function syncFromRegistry(registry: VisualizerRegistry): void {
     return;
   }
 
-  if (activePlugin.value === null || renderSurfaceMode.value !== '3d') {
+  if (activePlugin.value === null) {
     stopLoop();
+    threeHost.unmount();
+  } else if (renderSurfaceMode.value !== '3d') {
     threeHost.unmount();
   }
 }
